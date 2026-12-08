@@ -6,7 +6,7 @@
 
 **Full-Window Wallpaper & Frosted Glass Surface Customization Plugin for Antigravity on Windows**
 
-[![Version](https://img.shields.io/badge/version-0.3.9-5b8def?style=flat-square)](plugin.json)
+[![Version](https://img.shields.io/badge/version-0.3.10-5b8def?style=flat-square)](plugin.json)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078d4?style=flat-square)](#installation--entry-points)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2022-3c873a?style=flat-square)](#installation--entry-points)
 [![Runtime](https://img.shields.io/badge/runtime-Sidecar%20%2B%20CDP-7b61ff?style=flat-square)](docs/adr/0001-live-preview.md)
@@ -20,7 +20,7 @@
 
 ---
 
-**Antigravity Background** (plugin ID `antigravity-ui`) provides a live visual settings panel in the right auxiliary sidebar via Antigravity's official Sidecar extension API. It supports full-window custom wallpapers, four layout modes, interactive 1:1 drag-and-zoom preview, independent transparency and backdrop blur for the **Left Sidebar / Right Panel / Overview Panel**, independent or synchronized layered depth with a hollow outer ring for the **Selected Sidebar Row / Composer / User Message Bubble**, automatic dark/light theme adaptation, and reversible dual-layer persistence across restarts.
+**Antigravity Background** (plugin ID `antigravity-ui`) provides a live visual settings panel in the right auxiliary sidebar via Antigravity's official Sidecar extension API. On wide panels it pairs a **persistent 1:1 live window preview** on the left with a **horizontally scrollable 9-category tab bar and focused settings pane** on the right (stacking cleanly on narrow sidebars). It supports full-window custom wallpapers, four layout modes, interactive drag-and-zoom preview, independent transparency and backdrop blur for the **Left Sidebar / Right Panel / Overview Panel**, independent or synchronized layered depth with a hollow outer ring for the **Selected Sidebar Row / Composer / User Message Bubble**, automatic dark/light theme adaptation, lightweight cold start, and reversible dual-layer persistence across restarts.
 
 ## Showcase
 
@@ -34,19 +34,21 @@
 
 <table>
   <tr>
-    <td width="50%" align="center">
-      <img src="docs/images/settings-panel-dark.png" alt="Dark theme settings panel" />
+    <td align="center">
+      <img src="docs/images/settings-panel-dark.png" alt="Dark theme settings panel" width="94%" />
       <br />
-      <sub><b>Dark Theme Settings Panel</b> · 10 collapsible cards with one-click 3-surface sync &amp; hollow outer ring</sub>
-    </td>
-    <td width="50%" align="center">
-      <img src="docs/images/settings-panel-light.png" alt="Light theme settings panel" />
-      <br />
-      <sub><b>Light Theme Settings Panel</b> · Independent colors per surface; hollow outer ring tints only the outer rim without bleeding into inner cards</sub>
+      <sub><b>Dark Theme Settings Panel (v0.3.10 Redesigned Layout)</b> · Persistent 1:1 window preview beside a horizontally scrollable 9-category tab bar (wheel scroll, mouse drag, nav arrows &amp; arrow-key navigation) and a focused settings pane below, with one-click 3-surface sync</sub>
     </td>
   </tr>
   <tr>
-    <td colspan="2" align="center">
+    <td align="center">
+      <img src="docs/images/settings-panel-light.png" alt="Light theme settings panel" width="94%" />
+      <br />
+      <sub><b>Light Theme Settings Panel</b> · Stacks cleanly on narrow sidebars while keeping the category bar pinned; turning off sync unlocks independent colors per surface with a hollow outer ring that never bleeds into inner cards</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
       <img src="docs/images/drag-preview-modal.png" alt="Interactive drag preview modal" width="88%" />
       <br />
       <sub><b>Interactive Drag Preview Modal</b> · Syncs 1:1 with the host window aspect ratio &amp; pane widths, supporting drag positioning, wheel zoom, and UI overlay toggle</sub>
@@ -60,15 +62,16 @@
 
 | Module | Description | Range / Default Behavior |
 | --- | --- | --- |
+| **Scrollable Category Bar UI** | Wide panels keep the live preview on the left and pair a horizontally scrollable 9-category tab bar with an independent settings pane on the right (stacked vertically on narrow sidebars); supports mouse wheel scrolling, drag-to-scroll, overflow arrows, edge fade masks, and keyboard navigation | Instant single-screen switching across all 9 categories without accordion clutter; tracks embedded right-panel opacity seamlessly |
 | **Wallpaper & Layout** | Supports local **PNG / JPG / WebP** images (auto-resized up to `2560px` on the longest edge with alpha preserved) and **Fill / Stretch / Fit / Tile** modes | Fill · Stretch · Fit (default) · Tile |
 | **Fine-Grained Controls** | Horizontal position (`0–100%`), vertical position (`0–100%`), scale (`20–220%`), blur (`0–30 px`), opacity (`0–100%`), brightness (`30–140%`), left fade (`0–95%`) | Responsive container-query sizing (`cqw` / `cqh`) keeps framing consistent across monitors, DPI changes, and fullscreen/windowed resizing; live preview on every input |
 | **Interactive Drag Modal** | Top preview renders a read-only 1:1 miniature of the real Antigravity window; clicking "Open Preview" opens a modal canvas for drag panning and scroll-wheel zooming | Non-tile modes enforce a `100%` effective scale floor and clamp panning to available overflow so edges never expose blank gaps |
 | **Left Sidebar Surface** | Independent toggle for surface fill, opacity (`0–100%`), and backdrop blur (`0–30 px`) | Single flat glass layer covering the docked/peek/drawer sidebar, clearing nested sticky `.bg-sidebar` blocks and top inner shadow seams |
 | **Right Panel Surface** | Independent toggle for surface fill, opacity (`0–100%`), and backdrop blur (`0–30 px`) | Covers `[data-side-panel-body]` cleanly (compatible with `[data-has-browser-hole]`) and automatically adapts third-party cross-origin Sidecar UI & MCP App OOPIF panels inside the right sidebar |
-| **Selected Row / Composer / Bubble** | Three separate collapsible cards controlling native layered depth, fill toggle, outer/inner hex colors, opacity, and blur, plus an optional **Sync all three** toggle (enabled by default) | In layered mode, the outer color renders exclusively as a hollow `3–4px` outer ring + `1px` border (`mask-composite: exclude`) without tinting the inner card; tweak independently or keep all three in sync |
+| **Selected Row / Composer / Bubble** | Three separate settings categories controlling native layered depth, fill toggle, outer/inner hex colors, opacity, and blur, plus an optional **Sync all three** toggle (enabled by default) | In layered mode, the outer color renders exclusively as a hollow `3–4px` outer ring + `1px` border (`mask-composite: exclude`) without tinting the inner card; tweak independently or keep all three in sync |
 | **Overview Panel** | Independent flat card with fill toggle, outer/inner hex colors, opacity, and backdrop blur | Targets all 4 Overview overlay/gutter/sibling/dropdown hosts independently without syncing to composer/bubble settings |
 | **Theme & Multi-Window Sync** | Supports Follow App / Dark / Light panel themes, multi-window auto-discovery, same-origin `BroadcastChannel` sync across open panels, and external `settings.json` reload | Live adjustments stay in Sidecar memory until **Save** writes atomically to disk; **Discard** reverts unsaved drafts |
-| **Fast Cold Start** | Zero-`undici` loopback CDP client via `node:http`, synchronous module graph (no top-level `await`), lazy SDK fallback, concurrent startup, and hidden preloaded panel short-circuit | Strictly plugin-local with zero host intrusion and zero interference with other plugins; hidden `0×0` preloaded panel builds zero sliders and sends zero requests until opened |
+| **Fast Cold Start & Low Memory** | Zero-`undici` loopback CDP client via `node:http`, synchronous module graph (no top-level `await`), single-buffer streaming SDK extractor, single-slot image validation/digest caches, concurrent startup, and hidden preloaded panel short-circuit | Strictly plugin-local with zero host intrusion and zero interference with other plugins; hidden `0×0` preloaded panel builds zero sliders and sends zero requests until opened |
 | **In-App GitHub Updater** | Header displays current version, GitHub link, and **Check for Updates**; pushes updates strictly by GitHub Release SemVer version (ZIP + SHA-256 preferred, Tag tarball & public Release page fallback on API rate limits—never pushes ordinary `main` branch git commits) | Transactional staging with automatic rollback on failure and one-click hot reload; never initiates network requests passively on panel load |
 
 The updater reclaims stale directory locks left by exited processes. If a legacy lock file persists after all Antigravity processes have exited, remove `.gemini/config/plugins/.antigravity-ui-update.lock` and restart the plugin.

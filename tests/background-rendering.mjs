@@ -599,14 +599,18 @@ try {
     await panel("document.querySelector('#discard').click()");
     await waitDiscard();
 
-    // Existing accordion, color save, default outer border save, independent controls save, delayed preview/save, invalid 400
+    // Category tabs, color save, default outer border save, independent controls save, delayed preview/save, invalid 400
     assert.equal(await panel("document.querySelectorAll('input[type=range]').length"), 19);
-    assert.equal(await panel("document.querySelectorAll('details').length"), 10);
-    assert.equal(await panel("document.querySelector('#composer-cover').closest('details').open"), false);
-    await panel("document.querySelector('#composer-cover').closest('details').querySelector('summary').click()");
-    assert.equal(await panel("document.querySelector('#composer-cover').closest('details').open"), true);
-    await panel("document.querySelector('#sidebar-cover').closest('details').querySelector('summary').click()");
-    await panel("(()=>{for(const [id,color] of [['composerOuterColor','#2468ac'],['composerInnerColor','#13579b']]){const input=document.getElementById(id);input.value=color;input.dispatchEvent(new Event('input'));}document.querySelector('#save').click();})()");
+    assert.equal(await panel("document.querySelectorAll('.category-tab[role=tab]').length"), 9);
+    assert.equal(await panel("document.querySelectorAll('.settings-panel[role=tabpanel]:not([hidden])').length"), 1);
+    assert.equal(await panel("document.querySelector('#panel-composer').hidden"), true);
+    await panel("document.querySelector('#tab-composer').click()");
+    assert.equal(await panel("document.querySelector('#panel-composer').hidden"), false);
+    assert.equal(await panel("document.querySelector('#tab-composer').getAttribute('aria-selected')"), 'true');
+    await panel("document.querySelector('#tab-sidebar').click()");
+    assert.equal(await panel("document.querySelector('#panel-sidebar').hidden"), false);
+    assert.equal(await panel("document.querySelector('#panel-composer').hidden"), true);
+    await panel("(()=>{document.querySelector('#tab-composer').click();for(const [id,color] of [['composerOuterColor','#2468ac'],['composerInnerColor','#13579b']]){const input=document.getElementById(id);input.value=color;input.dispatchEvent(new Event('input'));}document.querySelector('#save').click();})()");
     await until(() => panel("document.querySelector('#status').textContent.includes('已保存')"), 'Colors did not save');
     await panelClient.command('Page.reload');
     await waitReady('Colors did not reload');
@@ -673,7 +677,7 @@ try {
     // Drag preview modal only: inline #preview stays read-only & matches host aspect/layout
     await panelClient.command('Page.bringToFront');
     const hostDims = await evaluate('({w:window.innerWidth,h:window.innerHeight})');
-    await panel("(()=>{document.querySelector('[data-mode=fill]').click();document.querySelector('#open-drag-preview').closest('details').open=true;})()");
+    await panel("document.querySelector('[data-mode=fill]').click()");
     await until(() => panel("document.querySelector('#wallpaper-scale').min==='100'&&!document.querySelector('#open-drag-preview').disabled"), 'Drag preview button and scale floor did not initialize');
     const previewLayoutCheck = await panel("(()=>{const p=document.querySelector('#preview');return{draggable:p.dataset.draggable,hasBadge:Boolean(p.querySelector('.drag-stage-badge')),aspect:p.style.getPropertyValue('--ag-host-aspect').trim()}})()");
     assert.equal(previewLayoutCheck.draggable, undefined, 'Inline #preview must not be draggable');
@@ -692,7 +696,8 @@ try {
         'Wheel/drag on inline #preview must not alter x, y, or scale'
     );
 
-    assert.equal(await panel("document.querySelector('#open-drag-preview').closest('details').open"), true);
+    await panel("document.querySelector('#tab-adjust').click()");
+    assert.equal(await panel("document.querySelector('#panel-adjust').hidden"), false);
     await panel("document.querySelector('#open-drag-preview').click()");
     await until(() => panel("!document.querySelector('#drag-preview-modal').hidden&&document.querySelector('#drag-preview-stage').clientWidth>0"), 'Drag preview modal did not open');
     assert.equal(await panel('document.activeElement.id'), 'close-drag-preview');
@@ -985,7 +990,52 @@ try {
     assert.equal(embeddedState.bodyBg, 'rgba(0, 0, 0, 0)', 'Embedded body must be transparent to avoid double opacity');
     assert.equal(embeddedState.footerBg, 'rgba(0, 0, 0, 0)', 'Embedded footer must be transparent');
     assert.equal(embeddedState.overflow, false, '320px embedded footer with discard button must not overflow horizontally');
-    assert.equal(await iframe("(()=>{for(const d of document.querySelectorAll('details'))d.open=true;return document.documentElement.scrollWidth>window.innerWidth})()"), false, '320px embedded panel with all cards expanded must not overflow horizontally');
+    assert.equal(await iframe("document.querySelectorAll('.settings-panel:not([hidden])').length"), 1, 'First category starts active');
+    assert.equal(await iframe("document.querySelector('.category-tab[aria-selected=true]')?.dataset.category"), 'layout', 'Layout category starts selected');
+    for (const width of [320, 1152]) {
+        await evalOn(embedClient, `document.querySelector('#panel-frame').style.width='${width}px'`, 'Resize embedded sidebar');
+        await until(() => iframe(`innerWidth === ${width}`), 'Embedded sidebar did not resize');
+        const categoryChecks = await iframe(`(() => {
+            const list = document.querySelector('.settings-list');
+            const bar = document.querySelector('.category-bar');
+            const tablist = document.querySelector('#category-tabs');
+            const panelsWrap = document.querySelector('.settings-panels');
+            const preview = document.querySelector('#preview');
+            const initial = preview.getBoundingClientRect();
+            const panelBounds = preview.closest('section').getBoundingClientRect();
+            const listBounds = list.getBoundingClientRect();
+            const barBounds = bar.getBoundingClientRect();
+            const panelsBounds = panelsWrap.getBoundingClientRect();
+            const positioned = innerWidth === 320 ? panelBounds.bottom <= listBounds.top :
+                panelBounds.right <= listBounds.left && panelBounds.top === listBounds.top &&
+                panelBounds.width > listBounds.width * 1.7;
+            const stackedControls = barBounds.bottom <= panelsBounds.top + 1 && tablist.scrollWidth > tablist.clientWidth;
+            tablist.scrollLeft = 0;
+            bar.dispatchEvent(new WheelEvent('wheel', { deltaY: 80, bubbles: true, cancelable: true }));
+            const wheelScrolled = tablist.scrollLeft > 0;
+            const tabs = [...tablist.querySelectorAll('.category-tab[role="tab"]')];
+            const panels = [...panelsWrap.querySelectorAll('.settings-panel[role="tabpanel"]')];
+            return tabs.map(tab => {
+                tab.click();
+                const activePanels = panels.filter(item => !item.hidden);
+                const panel = activePanels[0];
+                const panelRect = panel?.getBoundingClientRect();
+                return tab.getAttribute('aria-selected') === 'true' &&
+                    activePanels.length === 1 &&
+                    panel?.dataset.category === tab.dataset.category &&
+                    panelRect.width > 0 && panelRect.height > 0 &&
+                    panelRect.top >= barBounds.bottom &&
+                    document.documentElement.scrollWidth <= innerWidth &&
+                    !list.contains(preview) && initial.width > 0 && initial.height > 0 &&
+                    preview.getBoundingClientRect().top === initial.top && initial.top >= 0 &&
+                    initial.bottom <= innerHeight && positioned && stackedControls && wheelScrolled;
+            });
+        })()`);
+        assert.equal(categoryChecks.length, 9);
+        assert(categoryChecks.every(Boolean), `${width}px: horizontal category bar must switch panels cleanly and fit the sidebar`);
+        await iframe("document.querySelector('#tab-layout').click()");
+    }
+    await evalOn(embedClient, "document.querySelector('#panel-frame').style.width='320px'", 'Restore narrow sidebar');
 
     await iframe("(()=>{const s=document.querySelector('#wallpaper-sidebarOpacity');s.value=20;s.dispatchEvent(new Event('input'));})()");
     await delay(160);
@@ -1119,7 +1169,7 @@ try {
     })()`, 'Read host surfaces');
 
     // (c) Synced by default across "输入框" / "对话框" / "左侧栏选中会话", hollow outer ring (no bleed through center), flat toggle, never syncing Overview
-    await panel("(()=>{const d=document.querySelector('#composer-cover').closest('details');if(!d.open)d.querySelector('summary').click();const cov=document.querySelector('#composer-cover');if(!cov.checked)cov.click();const set=(s,v)=>{const el=document.querySelector(s);el.value=v;el.dispatchEvent(new Event('input'));};set('#composerOuterColor','#ff0000');set('#composerInnerColor','#00ff00');set('#wallpaper-composerOpacity',55);set('#wallpaper-composerBlur',6);})()");
+    await panel("(()=>{document.querySelector('#tab-composer').click();const cov=document.querySelector('#composer-cover');if(!cov.checked)cov.click();const set=(s,v)=>{const el=document.querySelector(s);el.value=v;el.dispatchEvent(new Event('input'));};set('#composerOuterColor','#ff0000');set('#composerInnerColor','#00ff00');set('#wallpaper-composerOpacity',55);set('#wallpaper-composerBlur',6);})()");
     await until(async () => {
         const s = await readHostSurfaces(client);
         return s.homeComposer.outerBlur === 'blur(6px)' && s.regularBubble.frameBlur === 'blur(6px)';
@@ -1214,8 +1264,8 @@ try {
     await waitDiscard();
 
     // (a) Independent "Overview 面板" card: flat rendering, zero composer/bubble coupling & non-leaking disabled controls
-    await panel("(()=>{const d=document.querySelector('#overview-cover').closest('details');if(!d.open)d.querySelector('summary').click();})()");
-    assert.equal(await panel("document.querySelector('#overview-cover').closest('details').open"), true);
+    await panel("document.querySelector('#tab-overview').click()");
+    assert.equal(await panel("document.querySelector('#panel-overview').hidden"), false);
     await panel("(()=>{const set=(s,v)=>{const el=document.querySelector(s);el.value=v;el.dispatchEvent(new Event('input'));};set('#overviewOuterColor','#0000ff');set('#overviewInnerColor','#ffff00');set('#wallpaper-overviewOpacity',30);set('#wallpaper-overviewBlur',12);})()");
     await until(async () => (await readHostSurfaces(client)).overview.blur === 'blur(12px)', 'Independent Overview adjustment did not apply');
     const splitHost = await readHostSurfaces(client);
@@ -1294,13 +1344,11 @@ try {
     })()`);
     try {
         await panel(`(()=>{
-            for (const sel of ['#left-sidebar-cover', '#sidebar-cover', '#composer-cover']) {
-                const d = document.querySelector(sel).closest('details');
-                if (!d.open) d.querySelector('summary').click();
-            }
             const set = (s, v) => { const el = document.querySelector(s); el.value = v; el.dispatchEvent(new Event('input')); };
+            document.querySelector('#tab-left-sidebar').click();
             set('#wallpaper-leftSidebarOpacity', 40);
             set('#wallpaper-leftSidebarBlur', 8);
+            document.querySelector('#tab-sidebar').click();
             set('#wallpaper-sidebarOpacity', 50);
             set('#wallpaper-sidebarBlur', 10);
         })()`);
@@ -1426,12 +1474,10 @@ try {
 
         // Turn off syncDialogSurfaces -> composer, bubble, and selectedRow become fully independent
         await panel(`(()=>{
-            for (const sel of ['#selected-row-cover', '#bubble-cover']) {
-                const d = document.querySelector(sel).closest('details');
-                if (!d.open) d.querySelector('summary').click();
-            }
+            document.querySelector('#tab-bubble').click();
             const syncBox = document.querySelector('[data-sync-dialog-surfaces="bubble"]');
             if (syncBox.checked) syncBox.click();
+            document.querySelector('#tab-composer').click();
             const set = (s, v) => { const el = document.querySelector(s); el.value = v; el.dispatchEvent(new Event('input')); };
             if (!document.querySelector('#composer-cover').checked) document.querySelector('#composer-cover').click();
             if (!document.querySelector('#composer-layered').checked) document.querySelector('#composer-layered').click();
@@ -1494,8 +1540,7 @@ try {
 
         // Default empty OuterColor/InnerColor under native Antigravity dark & light body[data-agy-theme] produces two-tone depth
         await panel(`(()=>{
-            const d=document.querySelector('#composer-cover').closest('details');
-            if(!d.open)d.querySelector('summary').click();
+            document.querySelector('#tab-composer').click();
             if(!document.querySelector('#composer-cover').checked)document.querySelector('#composer-cover').click();
             if(!document.querySelector('#composer-layered').checked)document.querySelector('#composer-layered').click();
             for(const key of ['composerOuterColor','composerInnerColor']){

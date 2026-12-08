@@ -66,16 +66,14 @@ function parseHostPort(raw) {
     }
 }
 const hostPort = parseHostPort(lsAddress);
-const digestCache = new Map();
+let digestImage = '';
+let cachedDigest = '';
 function imageDigest(image) {
-    if (!image) return '';
-    let digest = digestCache.get(image);
-    if (!digest) {
-        if (digestCache.size >= 4) digestCache.clear();
-        digest = createHash('sha256').update(image).digest('hex');
-        digestCache.set(image, digest);
+    if (image !== digestImage) {
+        cachedDigest = image ? createHash('sha256').update(image).digest('hex') : '';
+        digestImage = image;
     }
-    return digest;
+    return cachedDigest;
 }
 function sameSettings(a, b, ignoreTheme = false) {
     for (const key of Object.keys(a)) {

@@ -834,6 +834,162 @@
         schedulePreview();
     }
 
+    // --- Settings Category Tabs ---
+
+    function initCategoryTabs() {
+        const categoryBar = find('.category-bar');
+        const tablist = find('#category-tabs');
+        const panelsWrap = find('.settings-panels');
+        const tabs = [...document.querySelectorAll('.category-tab[role="tab"]')];
+        const panels = [...document.querySelectorAll('.settings-panel[role="tabpanel"]')];
+        const prevBtn = find('.category-nav[data-scroll-dir="-1"]');
+        const nextBtn = find('.category-nav[data-scroll-dir="1"]');
+        if (!categoryBar || !tablist || !tabs.length) return { cleanup() {} };
+
+        const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+        const panelById = new Map(panels.map(panel => [panel.dataset.category, panel]));
+        let activeId = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')?.dataset.category || tabs[0].dataset.category;
+        let suppressClick = false;
+        let drag;
+
+        function updateScrollState() {
+            const maxScroll = Math.max(0, tablist.scrollWidth - tablist.clientWidth);
+            const hasOverflow = maxScroll > 2;
+            const canLeft = hasOverflow && tablist.scrollLeft > 2;
+            const canRight = hasOverflow && tablist.scrollLeft < maxScroll - 2;
+            tablist.dataset.canScrollLeft = String(canLeft);
+            tablist.dataset.canScrollRight = String(canRight);
+            if (prevBtn) {
+                prevBtn.hidden = !hasOverflow;
+                prevBtn.disabled = !canLeft;
+            }
+            if (nextBtn) {
+                nextBtn.hidden = !hasOverflow;
+                nextBtn.disabled = !canRight;
+            }
+        }
+
+        function activate(id, { focus = false, scroll = true } = {}) {
+            const targetTab = tabs.find(tab => tab.dataset.category === id);
+            if (!targetTab || !panelById.has(id)) return;
+            activeId = id;
+            for (const tab of tabs) {
+                const selected = tab === targetTab;
+                tab.setAttribute('aria-selected', String(selected));
+                tab.tabIndex = selected ? 0 : -1;
+            }
+            for (const panel of panels) {
+                panel.hidden = panel.dataset.category !== id;
+            }
+            if (panelsWrap) panelsWrap.scrollTop = 0;
+            if (scroll) {
+                targetTab.scrollIntoView({
+                    block: 'nearest',
+                    inline: 'center',
+                    behavior: reducedMotion.matches ? 'auto' : 'smooth',
+                });
+            }
+            if (focus) targetTab.focus();
+            updateScrollState();
+        }
+
+        for (const tab of tabs) {
+            tab.addEventListener('click', () => {
+                if (suppressClick) {
+                    suppressClick = false;
+                    return;
+                }
+                activate(tab.dataset.category);
+            });
+        }
+
+        tablist.addEventListener('keydown', event => {
+            const currentIndex = tabs.findIndex(tab => tab.dataset.category === activeId);
+            if (currentIndex < 0) return;
+            let nextIndex = -1;
+            if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % tabs.length;
+            else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+            else if (event.key === 'Home') nextIndex = 0;
+            else if (event.key === 'End') nextIndex = tabs.length - 1;
+            if (nextIndex >= 0) {
+                event.preventDefault();
+                activate(tabs[nextIndex].dataset.category, { focus: true });
+            }
+        });
+
+        categoryBar.addEventListener('wheel', event => {
+            if (tablist.scrollWidth <= tablist.clientWidth + 1) return;
+            const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : 0;
+            if (!delta) return;
+            event.preventDefault();
+            tablist.scrollLeft += delta;
+            updateScrollState();
+        }, { passive: false });
+
+        for (const navBtn of [prevBtn, nextBtn]) {
+            if (!navBtn) continue;
+            navBtn.addEventListener('click', () => {
+                const dir = Number(navBtn.dataset.scrollDir) || 1;
+                const step = Math.max(120, Math.round(tablist.clientWidth * 0.65));
+                tablist.scrollBy({ left: dir * step, behavior: reducedMotion.matches ? 'auto' : 'smooth' });
+            });
+        }
+
+        const endDrag = () => {
+            if (!drag) return;
+            const { pointerId, moved } = drag;
+            drag = undefined;
+            delete tablist.dataset.dragging;
+            if (tablist.hasPointerCapture?.(pointerId)) tablist.releasePointerCapture?.(pointerId);
+            if (moved) {
+                suppressClick = true;
+                requestAnimationFrame(() => { suppressClick = false; });
+            }
+        };
+
+        tablist.addEventListener('pointerdown', event => {
+            if (event.button !== 0 || event.pointerType !== 'mouse') return;
+            if (tablist.scrollWidth <= tablist.clientWidth + 2) return;
+            drag = {
+                pointerId: event.pointerId,
+                startX: event.clientX,
+                startScrollLeft: tablist.scrollLeft,
+                moved: false,
+            };
+        });
+        tablist.addEventListener('pointermove', event => {
+            if (!drag || event.pointerId !== drag.pointerId) return;
+            const dx = event.clientX - drag.startX;
+            if (!drag.moved && Math.abs(dx) >= 6) {
+                drag.moved = true;
+                tablist.dataset.dragging = 'true';
+                tablist.setPointerCapture?.(event.pointerId);
+            }
+            if (drag.moved) {
+                tablist.scrollLeft = drag.startScrollLeft - dx;
+                updateScrollState();
+            }
+        });
+        tablist.addEventListener('pointerup', event => {
+            if (drag && event.pointerId === drag.pointerId) endDrag();
+        });
+        tablist.addEventListener('pointercancel', endDrag);
+        tablist.addEventListener('lostpointercapture', endDrag);
+
+        tablist.addEventListener('scroll', updateScrollState, { passive: true });
+        const tabObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(updateScrollState) : null;
+        tabObserver?.observe(tablist);
+        activate(activeId, { scroll: false });
+
+        return {
+            cleanup() {
+                tabObserver?.disconnect();
+            },
+        };
+    }
+
+    const categoryTabs = initCategoryTabs();
+
     // --- Settings Controls ---
 
     function addSlider({ id, option, container, getValue, onInput, isDisabled }) {
@@ -1517,6 +1673,7 @@
         clearTimeout(resizeFollowUpTimer);
         if (dprMedia && onDprChange) dprMedia.removeEventListener('change', onDprChange);
         stageObserver.disconnect();
+        categoryTabs.cleanup();
         updateController.cleanup();
     });
 

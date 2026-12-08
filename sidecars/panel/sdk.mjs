@@ -52,13 +52,12 @@ async function extractEmbeddedSdk(executablePath) {
     let preload;
     const handle = await open(executablePath, 'r');
     try {
-        const readBuffer = Buffer.allocUnsafe(SCAN_CHUNK_BYTES);
-        let tail = Buffer.alloc(0);
+        const readBuffer = Buffer.allocUnsafe(SCAN_OVERLAP_BYTES + SCAN_CHUNK_BYTES);
+        let tailLength = 0;
         while (true) {
-            const { bytesRead } = await handle.read(readBuffer, 0, SCAN_CHUNK_BYTES, null);
+            const { bytesRead } = await handle.read(readBuffer, tailLength, SCAN_CHUNK_BYTES, null);
             if (bytesRead === 0) break;
-            const chunk = readBuffer.subarray(0, bytesRead);
-            const window = tail.length > 0 ? Buffer.concat([tail, chunk]) : chunk;
+            const window = readBuffer.subarray(0, tailLength + bytesRead);
 
             if (!sdk) {
                 const marker = window.indexOf(SDK_CLASS_MARKER);
@@ -85,9 +84,8 @@ async function extractEmbeddedSdk(executablePath) {
             }
 
             if (sdk && preload) break;
-            tail = window.length > SCAN_OVERLAP_BYTES
-                ? Buffer.from(window.subarray(window.length - SCAN_OVERLAP_BYTES))
-                : Buffer.from(window);
+            tailLength = Math.min(window.length, SCAN_OVERLAP_BYTES);
+            window.copy(readBuffer, 0, window.length - tailLength);
         }
     } finally {
         await handle.close();
