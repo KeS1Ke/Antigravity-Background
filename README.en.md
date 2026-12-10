@@ -6,7 +6,7 @@
 
 **Full-Window Wallpaper & Frosted Glass Surface Customization Plugin for Antigravity on Windows**
 
-[![Version](https://img.shields.io/badge/version-0.3.10-5b8def?style=flat-square)](plugin.json)
+[![Version](https://img.shields.io/badge/version-0.3.11-5b8def?style=flat-square)](plugin.json)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078d4?style=flat-square)](#installation--entry-points)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2022-3c873a?style=flat-square)](#installation--entry-points)
 [![Runtime](https://img.shields.io/badge/runtime-Sidecar%20%2B%20CDP-7b61ff?style=flat-square)](docs/adr/0001-live-preview.md)
@@ -69,7 +69,7 @@
 | **Left Sidebar Surface** | Independent toggle for surface fill, opacity (`0–100%`), and backdrop blur (`0–30 px`) | Single flat glass layer covering the docked/peek/drawer sidebar, clearing nested sticky `.bg-sidebar` blocks and top inner shadow seams |
 | **Right Panel Surface** | Independent toggle for surface fill, opacity (`0–100%`), and backdrop blur (`0–30 px`) | Covers `[data-side-panel-body]` cleanly (compatible with `[data-has-browser-hole]`) and automatically adapts third-party cross-origin Sidecar UI & MCP App OOPIF panels inside the right sidebar |
 | **Selected Row / Composer / Bubble** | Three separate settings categories controlling native layered depth, fill toggle, outer/inner hex colors, opacity, and blur, plus an optional **Sync all three** toggle (enabled by default) | In layered mode, the outer color renders exclusively as a hollow `3–4px` outer ring + `1px` border (`mask-composite: exclude`) without tinting the inner card; tweak independently or keep all three in sync |
-| **Overview Panel** | Independent flat card with fill toggle, outer/inner hex colors, opacity, and backdrop blur | Targets all 4 Overview overlay/gutter/sibling/dropdown hosts independently without syncing to composer/bubble settings |
+| **Overview Panel** | Independent flat card with fill toggle, outer/inner hex colors, opacity, and backdrop blur | Targets all 4 Overview hosts plus the top-right more-actions menu & submenus independently without syncing to composer/bubble settings |
 | **Theme & Multi-Window Sync** | Supports Follow App / Dark / Light panel themes, multi-window auto-discovery, same-origin `BroadcastChannel` sync across open panels, and external `settings.json` reload | Live adjustments stay in Sidecar memory until **Save** writes atomically to disk; **Discard** reverts unsaved drafts |
 | **Fast Cold Start & Low Memory** | Zero-`undici` loopback CDP client via `node:http`, synchronous module graph (no top-level `await`), single-buffer streaming SDK extractor, single-slot image validation/digest caches, concurrent startup, and hidden preloaded panel short-circuit | Strictly plugin-local with zero host intrusion and zero interference with other plugins; hidden `0×0` preloaded panel builds zero sliders and sends zero requests until opened |
 | **In-App GitHub Updater** | Header displays current version, GitHub link, and **Check for Updates**; pushes updates strictly by GitHub Release SemVer version (ZIP + SHA-256 preferred, Tag tarball & public Release page fallback on API rate limits—never pushes ordinary `main` branch git commits) | Transactional staging with automatic rollback on failure and one-click hot reload; never initiates network requests passively on panel load |
@@ -133,7 +133,11 @@ This plugin includes reversible dual-layer persistence ([`plugin/persistence.cjs
 
 ## Native UI & Compatibility Fixes
 
-To prevent the full-window wallpaper layer (`z-index: 1000`) and translucent surfaces from interfering with native UI controls, the renderer (`version = 18 / revision = 36`) includes targeted adaptations:
+To prevent the full-window wallpaper layer (`z-index: 1000`) and translucent surfaces from interfering with native UI controls, the renderer (`version = 18 / revision = 37`) includes targeted adaptations:
+
+- **Top-Right More-Actions Menu Unified Under Overview Surface**: Automatically tracks Base UI dropdown menus and nested submenus (`Split`, `Copy`, `Fork`, `Plugins`, etc.) opened from `[data-testid="titlebar-more-actions"]` via `data-ag-ui-overview-surface="true"`, unifying their cover toggle, opacity, blur, and border color with the Overview panel while preserving native popup stacking and restoring losslessly on dispose.
+
+- **Zero-Reflow Session Switching & Loading Optimizations**: Scopes subtree `:has()` rules to bounded child depths and omits no-op `filter` when `blur === 0 && brightness === 100`; replaces expensive substring-attribute scrollbar fallback queries with indexed class selectors, recent-scrollable-first lookup, reflow-free `pointerover` candidates, and cached overflow ancestor chains; eliminates steady-state heartbeat forced layout via `ResizeObserver`-driven layout tracking, shell-color caching, and reflow-free plugin slot signature caching; filters unrelated conversation scroll/transition events in browser-hole mode and defers hidden plugin iframe incremental scans until visible.
 
 - **Browser-Hole Wallpaper Cutout & Shadow DOM Top-Layer Overlay Bridge**: While built-in browser tabs (`[data-browser-hole="true"]`) are active, punches out visible browser holes from `#antigravity-ui-background` via `clip-path: path(evenodd, ...)` so wallpaper never bleeds over web pages when `wcvBrowser` drops to `zOrder = 0`, and mirrors open Top-Layer popovers/dialogs inside open Shadow DOMs (such as Antigrative Dashboard's `#usage-dashboard`, `#plugin-update-dialog`, and `.card`) to inert, click-through Light-DOM proxies so Antigravity demotes the native `WebContentsView` beneath them instead of clipping them.
 

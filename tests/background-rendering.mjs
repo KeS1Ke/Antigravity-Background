@@ -73,6 +73,9 @@ assert.match(appearance.wallpaperStyle({ ...settings, mode: 'fill', scale: 150, 
 assert.match(appearance.wallpaperStyle({ ...settings, mode: 'stretch', scale: 150 }), /background-size:\s*150% 150%/);
 assert.match(appearance.wallpaperStyle({ ...settings, mode: 'fit', scale: 150, imageWidth: 1600, imageHeight: 900 }), /background-size:\s*calc\(min\(100cqw,\s*100cqh \* var\(--ag-ui-image-aspect,\s*1\.777778\)\) \* 1\.5\) auto/);
 assert.match(appearance.wallpaperStyle({ ...settings, mode: 'fill', blur: 12 }), /filter:\s*blur\(calc\(12 \* min\(100cqw,\s*100cqh \* 16 \/ 9\) \/ 1920\)\)/);
+assert.doesNotMatch(appearance.wallpaperStyle({ ...settings, mode: 'fill', blur: 0, brightness: 100 }), /filter:/);
+assert.match(appearance.wallpaperStyle({ ...settings, mode: 'fill', blur: 0, brightness: 85 }), /filter:\s*brightness\(85%\);/);
+assert.doesNotMatch(appearance.wallpaperStyle({ ...settings, mode: 'fill', blur: 12, brightness: 100 }), /brightness\(/);
 const tileStyle = appearance.wallpaperStyle({ ...settings, mode: 'tile', scale: 50, imageColor: '#224466' });
 assert.match(tileStyle, /background-size:\s*calc\(\(50cqw \+ 50cqh \* var\(--ag-ui-image-aspect,\s*1\)\) \* 0\.5\) auto/);
 assert.match(appearance.wallpaperStyle({ ...settings, mode: 'tile', scale: 100 }), /background-size:\s*calc\(\(50cqw \+ 50cqh \* var\(--ag-ui-image-aspect,\s*1\)\) \* 1\) auto/);
@@ -2963,6 +2966,92 @@ try {
     assert.equal(floatingClipChecks.belowUnblocked, true, 'Clipped bottom portion must not block elements below autoscroll-viewport');
     assert.equal(floatingClipChecks.insideClip, '', 'Fully visible floating track must clear clip-path');
 
+    // Regression (rev 37): top-right [data-testid="titlebar-more-actions"] dropdown & submenus must unify under Overview surface, and steady-state heartbeats must skip redundant layout measures
+    await evaluate(`(() => {
+        const trigger = document.createElement('button');
+        trigger.id = 'test-titlebar-more-trigger';
+        trigger.setAttribute('data-testid', 'titlebar-more-actions');
+        trigger.setAttribute('aria-haspopup', 'menu');
+        document.querySelector('.agy-inset-shell').append(trigger);
+        const portal = document.createElement('div');
+        portal.id = 'test-base-ui-portal';
+        portal.setAttribute('data-base-ui-portal', '');
+        document.body.append(portal);
+        const unrelatedPortal = document.createElement('div');
+        unrelatedPortal.id = 'test-unrelated-menu-portal';
+        unrelatedPortal.setAttribute('data-base-ui-portal', '');
+        unrelatedPortal.innerHTML = '<div id="test-unrelated-menu" role="menu" aria-labelledby="other-trigger-id" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">Other</div>';
+        document.body.append(unrelatedPortal);
+    })()`);
+    await delay(30);
+    await evaluate(`(() => {
+        const portal = document.querySelector('#test-base-ui-portal');
+        portal.innerHTML =
+            '<div style="position:fixed;z-index:6000">' +
+            '  <div id="test-more-menu" role="menu" aria-labelledby="test-titlebar-more-trigger" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4);backdrop-filter:blur(20px)">' +
+            '    <div role="menuitem">Rename</div>' +
+            '    <div id="test-more-sub-trigger" role="menuitem" aria-haspopup="menu">Plugins</div>' +
+            '    <div id="test-more-nested-sub" role="menu" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">Nested Submenu</div>' +
+            '  </div>' +
+            '</div>';
+        const extSubPortal = document.createElement('div');
+        extSubPortal.id = 'test-ext-sub-portal';
+        extSubPortal.setAttribute('data-base-ui-portal', '');
+        extSubPortal.innerHTML = '<div id="test-more-ext-sub" role="menu" aria-labelledby="test-more-sub-trigger" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">External Submenu</div>';
+        document.body.append(extSubPortal);
+    })()`);
+    await until(() => evaluate('document.querySelector("#test-more-menu")?.getAttribute("data-ag-ui-overview-surface") === "true" && document.querySelector("#test-more-nested-sub")?.getAttribute("data-ag-ui-overview-surface") === "true" && document.querySelector("#test-more-ext-sub")?.getAttribute("data-ag-ui-overview-surface") === "true"'), 'Top-right more-actions menu and its submenus did not receive data-ag-ui-overview-surface');
+    const moreMenuChecks = await evaluate(`(() => {
+        const overviewHost = document.querySelector('[data-testid="overview-panel-host-overlay"]');
+        const mainMenu = document.querySelector('#test-more-menu');
+        const nestedSub = document.querySelector('#test-more-nested-sub');
+        const extSub = document.querySelector('#test-more-ext-sub');
+        const unrelated = document.querySelector('#test-unrelated-menu');
+        const ovCs = getComputedStyle(overviewHost);
+        const mCs = getComputedStyle(mainMenu);
+        const nCs = getComputedStyle(nestedSub);
+        const eCs = getComputedStyle(extSub);
+        const uCs = getComputedStyle(unrelated);
+        return {
+            ovBg: ovCs.backgroundColor,
+            ovBlur: ovCs.backdropFilter,
+            ovBorder: ovCs.borderTopColor,
+            mBg: mCs.backgroundColor,
+            mBlur: mCs.backdropFilter,
+            mBorder: mCs.borderTopColor,
+            mShadow: mCs.boxShadow,
+            nBg: nCs.backgroundColor,
+            eBg: eCs.backgroundColor,
+            uAttr: unrelated.getAttribute('data-ag-ui-overview-surface'),
+            uBg: uCs.backgroundColor,
+            uShadow: uCs.boxShadow,
+        };
+    })()`);
+    assert.equal(moreMenuChecks.mBg, moreMenuChecks.ovBg, 'Top-right more-actions menu background must match Overview panel');
+    assert.equal(moreMenuChecks.mBlur, moreMenuChecks.ovBlur, 'Top-right more-actions menu backdrop-filter must match Overview panel');
+    assert.equal(moreMenuChecks.mBorder, moreMenuChecks.ovBorder, 'Top-right more-actions menu border color must match Overview panel');
+    assert.equal(moreMenuChecks.mShadow, 'none', 'Top-right more-actions menu must share Overview flat box-shadow: none');
+    assert.equal(moreMenuChecks.nBg, moreMenuChecks.ovBg, 'Nested submenu must match Overview panel background');
+    assert.equal(moreMenuChecks.eBg, moreMenuChecks.ovBg, 'Portal-linked submenu must match Overview panel background');
+    assert.equal(moreMenuChecks.uAttr, null, 'Unrelated menu must not be tagged as Overview surface');
+    assert.equal(moreMenuChecks.uBg, 'rgb(18, 19, 22)', 'Unrelated menu must keep native background');
+    assert.notEqual(moreMenuChecks.uShadow, 'none', 'Unrelated menu must keep native box-shadow');
+
+    // Verify steady-state heartbeat performs zero redundant measureLayout calls when viewport and split panes did not resize
+    await runtime.update(false, false);
+    const measuresBeforeSteady = await evaluate('window.__antigravityUiRenderer?.diagnostics?.layoutMeasures ?? 0');
+    await runtime.update(false, false);
+    await runtime.update(false, false);
+    const measuresAfterSteady = await evaluate('window.__antigravityUiRenderer?.diagnostics?.layoutMeasures ?? 0');
+    assert.equal(measuresAfterSteady, measuresBeforeSteady, 'Steady-state heartbeats must not re-run measureLayout() when geometry is unchanged');
+
+    await evaluate(`(() => {
+        document.querySelector('#test-titlebar-more-trigger')?.remove();
+        document.querySelector('#test-base-ui-portal')?.remove();
+        document.querySelector('#test-ext-sub-portal')?.remove();
+        document.querySelector('#test-unrelated-menu-portal')?.remove();
+    })()`);
+
     // Regression: host theme recompute or direct setTitleBarOverlay overwrite must restore transparent titlebar
     await evaluate(`(()=>{
         document.documentElement.style.setProperty('--sidebar', '#444343');
@@ -3518,6 +3607,10 @@ try {
         assert.match(afterLive.toolbarBlur, /blur\(16px\)/);
         assert.equal(afterLive.scans, scansBefore, 'Live opacity/blur drag must not trigger unnecessary full DOM rescans');
 
+        // Verify steady-state passive heartbeat reuses slotScanCache without recomputing geometry
+        const slotCacheBefore = await evalOn(pluginHostClient, 'window.__antigravityUiRenderer?.slotScanCache?.rawSig || ""', 'slotCacheBefore');
+        assert.ok(slotCacheBefore.length > 0, 'Expected host renderer to populate slotScanCache');
+
         // 5. Verify Scenario B: Antigrative Dashboard (!important body + normal color-scheme + absolute detail-card + 100vmax shadow sticky bar)
         const pulseState = await evalOn(pulseClient, `(() => ({
             active: document.documentElement.getAttribute('data-ag-ui-panel-active'),
@@ -3534,13 +3627,30 @@ try {
         assert.equal(pulseState.cardAttr, 'card', 'absolute detail-card must be classified as card');
         assert.equal(pulseState.stickyAttr, 'sticky', 'sticky toolbar must be classified as sticky');
 
-        // Show pulse slot so 100vmax shadow resolves > 100px and triggers resize rescan
+        // Hidden 0x0 plugin iframe must defer background DOM mutation scans until shown
+        const hiddenFlushesBefore = await evalOn(pulseClient, 'window.__antigravityUiPluginSurface?.diagnostics?.incrementalFlushes ?? 0', 'hiddenFlushesBefore');
+        await evalOn(pulseClient, `(() => {
+            const late = document.createElement('article');
+            late.id = 'hidden-late-card';
+            late.className = 'detail-card';
+            late.textContent = 'Added while hidden';
+            document.querySelector('main.widget').append(late);
+        })()`, 'append card while pulse hidden');
+        await delay(60);
+        const hiddenCheck = await evalOn(pulseClient, `(() => ({
+            flushes: window.__antigravityUiPluginSurface?.diagnostics?.incrementalFlushes ?? 0,
+            lateAttr: document.querySelector('#hidden-late-card')?.getAttribute('data-ag-ui-surface'),
+        }))()`, 'hiddenCheck');
+        assert.equal(hiddenCheck.flushes, hiddenFlushesBefore, 'Hidden 0x0 plugin iframe must not run incremental DOM scans in the background');
+        assert.equal(hiddenCheck.lateAttr, null, 'Node appended while hidden must wait for visible fullRescan');
+
+        // Show pulse slot so 100vmax shadow resolves > 100px and triggers resize rescan (also classifying #hidden-late-card)
         await evalOn(pluginHostClient, `(() => {
             const s = document.querySelector('#pulse-slot');
             s.setAttribute('data-visible', 'true');
             s.style.cssText = 'position:absolute;right:0;top:40px;width:420px;height:600px';
         })()`, 'show pulse slot');
-        await until(() => evalOn(pulseClient, 'getComputedStyle(document.querySelector(".swarm-toolbar")).boxShadow === "none"', 'clear 100vmax shadow'), '100vmax sticky box-shadow was not cleared after becoming visible');
+        await until(() => evalOn(pulseClient, 'getComputedStyle(document.querySelector(".swarm-toolbar")).boxShadow === "none" && document.querySelector("#hidden-late-card")?.getAttribute("data-ag-ui-surface") === "card"', 'clear 100vmax shadow and classify deferred card'), '100vmax sticky box-shadow was not cleared or deferred hidden card was not classified after becoming visible');
 
         // M3: Body class/attribute theme change inside plugin OOPIF triggers fullRescan and updates --ag-ui-orig-bg
         await evalOn(pulseClient, `(() => {

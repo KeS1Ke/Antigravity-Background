@@ -3,7 +3,7 @@
 export function installWallpaper(payload = {}) {
     // v18 checks this protocol version before honoring another owner's lease.
     const version = 18;
-    const revision = 36;
+    const revision = 37;
 
     // -------------------------------------------------------------------------
     // Section 1: Pure helpers (kept inside installWallpaper so toString() CDP
@@ -372,6 +372,11 @@ export function installWallpaper(payload = {}) {
         let appliedOccluderSig = '';
         let lastFallbackScanAt = 0;
         let lastMeasureAt = 0;
+        let layoutDirty = true;
+        let floatingTrackPresent = false;
+        let shadowHostsDirty = true;
+        let hoverCandidate = null;
+        let cachedShellColors = null;
         let aspectToken = 0;
         let aspectScheduleId = 0;
         let aspectScheduleIsIdle = false;
@@ -412,9 +417,12 @@ export function installWallpaper(payload = {}) {
             }
         };
 
-        const FALLBACK_SCAN_INTERVAL = 250;
-        const FALLBACK_SCAN_LIMIT = 200;
+        const FALLBACK_SCAN_INTERVAL = 500;
+        const FALLBACK_SCAN_LIMIT = 120;
+        const SCROLLABLE_FALLBACK_SELECTOR = '[data-testid="autoscroll-viewport"],.overflow-y-auto,.overflow-auto,.overflow-x-auto,.overflow-scroll,.overflow-y-scroll,.overflow-x-scroll,.bleed-contain,[style*="overflow"]';
         const trackOwners = new WeakMap();
+        const trackMissRect = new WeakMap();
+        const clipAncestorsCache = new WeakMap();
         const appliedClip = new WeakMap();
         const observedTracks = new WeakSet();
         const recentScrollables = [];
@@ -431,9 +439,13 @@ export function installWallpaper(payload = {}) {
             }
         };
 
-        const hasFloatingTrack = () => {
+        const refreshFloatingTrackFlag = () => {
+            floatingTrackPresent = false;
             for (let el = document.body?.firstElementChild; el; el = el.nextElementSibling) {
-                if (el.hasAttribute('data-overlay-scrollbar-track')) return true;
+                if (el.hasAttribute('data-overlay-scrollbar-track')) {
+                    floatingTrackPresent = true;
+                    return true;
+                }
             }
             return false;
         };
@@ -459,9 +471,51 @@ export function installWallpaper(payload = {}) {
             }, tr, horizontal);
         };
 
+        const consumeHoverCandidate = () => {
+            if (!hoverCandidate) return null;
+            const el = typeof WeakRef === 'function' ? hoverCandidate.deref() : hoverCandidate;
+            hoverCandidate = null;
+            if (!el || !el.isConnected || el === document.body || el === document.documentElement || recentScrollableSet.has(el)) {
+                return null;
+            }
+            if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1) {
+                rememberScrollable(el);
+                return el;
+            }
+            return null;
+        };
+
         const findTrackOwner = (track, tr, horizontal) => {
             const cached = trackOwners.get(track);
-            if (matchesTrackOwner(cached, tr, horizontal)) return cached;
+            if (matchesTrackOwner(cached, tr, horizontal)) {
+                trackMissRect.delete(track);
+                return cached;
+            }
+            const hovered = consumeHoverCandidate();
+            if (hovered && matchesTrackOwner(hovered, tr, horizontal)) {
+                trackOwners.set(track, hovered);
+                trackMissRect.delete(track);
+                return hovered;
+            }
+            const checked = new Set();
+            if (cached) checked.add(cached);
+            if (hovered) checked.add(hovered);
+            for (let i = recentScrollables.length - 1; i >= 0; i--) {
+                const entry = recentScrollables[i];
+                const el = typeof WeakRef === 'function' ? entry?.deref() : entry;
+                if (!el || !el.isConnected) {
+                    if (el) recentScrollableSet.delete(el);
+                    recentScrollables.splice(i, 1);
+                    continue;
+                }
+                if (checked.has(el)) continue;
+                checked.add(el);
+                if (matchesTrackOwner(el, tr, horizontal)) {
+                    trackOwners.set(track, el);
+                    trackMissRect.delete(track);
+                    return el;
+                }
+            }
             const vw = window.innerWidth;
             const vh = window.innerHeight;
             const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -479,41 +533,36 @@ export function installWallpaper(payload = {}) {
             for (const [sx, sy] of samples) {
                 for (const hit of document.elementsFromPoint(sx, sy)) {
                     for (let cur = hit; cur && cur !== document.body && cur !== document.documentElement; cur = cur.parentElement) {
+                        if (checked.has(cur)) break;
+                        checked.add(cur);
                         if (matchesTrackOwner(cur, tr, horizontal)) {
                             trackOwners.set(track, cur);
+                            trackMissRect.delete(track);
                             rememberScrollable(cur);
                             return cur;
                         }
                     }
                 }
             }
-            for (let i = recentScrollables.length - 1; i >= 0; i--) {
-                const entry = recentScrollables[i];
-                const el = typeof WeakRef === 'function' ? entry?.deref() : entry;
-                if (!el || !el.isConnected) {
-                    if (el) recentScrollableSet.delete(el);
-                    recentScrollables.splice(i, 1);
-                    continue;
-                }
-                if (matchesTrackOwner(el, tr, horizontal)) {
-                    trackOwners.set(track, el);
-                    return el;
-                }
-            }
+            const rectSig = `${Math.round(tr.left)},${Math.round(tr.top)},${Math.round(tr.width)},${Math.round(tr.height)}`;
             const now = Date.now();
-            if (now - lastFallbackScanAt >= FALLBACK_SCAN_INTERVAL) {
+            if (trackMissRect.get(track) !== rectSig && now - lastFallbackScanAt >= FALLBACK_SCAN_INTERVAL) {
                 lastFallbackScanAt = now;
                 state.diagnostics.fallbackScans++;
-                const candidates = document.querySelectorAll('[data-testid="autoscroll-viewport"], [class*="overflow-"], [style*="overflow"]');
+                const candidates = document.querySelectorAll(SCROLLABLE_FALLBACK_SELECTOR);
                 const limit = Math.min(candidates.length, FALLBACK_SCAN_LIMIT);
                 for (let i = 0; i < limit; i++) {
                     const el = candidates[i];
+                    if (checked.has(el)) continue;
+                    checked.add(el);
                     if (matchesTrackOwner(el, tr, horizontal)) {
                         trackOwners.set(track, el);
+                        trackMissRect.delete(track);
                         rememberScrollable(el);
                         return el;
                     }
                 }
+                trackMissRect.set(track, rectSig);
             }
             return null;
         };
@@ -530,11 +579,16 @@ export function installWallpaper(payload = {}) {
             /\b(?:transform|perspective|filter|backdrop-filter|contain)\b/.test(cs.willChange || '')
         );
 
-        const computeClipRect = owner => {
-            let left = 0;
-            let top = 0;
-            let right = window.innerWidth;
-            let bottom = window.innerHeight;
+        const resolveClipAncestors = (owner, now) => {
+            const cached = clipAncestorsCache.get(owner);
+            if (cached &&
+                cached.layoutVersion === state.layoutVersion &&
+                cached.parent === owner.parentElement &&
+                now - cached.at < 1000 &&
+                cached.ancestors.every(item => item.el.isConnected)) {
+                return cached.ancestors;
+            }
+            const ancestors = [];
             let cs = getComputedStyle(owner);
             let needMode = cs.position === 'fixed' ? 'fixed' : (cs.position === 'absolute' ? 'absolute' : 'none');
             for (let el = owner.parentElement; el && el !== document.documentElement; el = el.parentElement) {
@@ -548,20 +602,35 @@ export function installWallpaper(payload = {}) {
                 needMode = cs.position === 'fixed' ? 'fixed' : (cs.position === 'absolute' ? 'absolute' : 'none');
                 const clipX = cs.overflowX !== 'visible';
                 const clipY = cs.overflowY !== 'visible';
-                if (clipX || clipY) {
-                    const r = el.getBoundingClientRect();
-                    const sx = el.offsetWidth > 0 ? r.width / el.offsetWidth : 1;
-                    const sy = el.offsetHeight > 0 ? r.height / el.offsetHeight : 1;
-                    const l = r.left + el.clientLeft * sx;
-                    const t = r.top + el.clientTop * sy;
-                    if (clipX) {
-                        left = Math.max(left, l);
-                        right = Math.min(right, l + el.clientWidth * sx);
-                    }
-                    if (clipY) {
-                        top = Math.max(top, t);
-                        bottom = Math.min(bottom, t + el.clientHeight * sy);
-                    }
+                if (clipX || clipY) ancestors.push({ el, clipX, clipY });
+            }
+            clipAncestorsCache.set(owner, {
+                layoutVersion: state.layoutVersion,
+                parent: owner.parentElement,
+                at: now,
+                ancestors,
+            });
+            return ancestors;
+        };
+
+        const computeClipRect = (owner, now) => {
+            let left = 0;
+            let top = 0;
+            let right = window.innerWidth;
+            let bottom = window.innerHeight;
+            for (const { el, clipX, clipY } of resolveClipAncestors(owner, now)) {
+                const r = el.getBoundingClientRect();
+                const sx = el.offsetWidth > 0 ? r.width / el.offsetWidth : 1;
+                const sy = el.offsetHeight > 0 ? r.height / el.offsetHeight : 1;
+                const l = r.left + el.clientLeft * sx;
+                const t = r.top + el.clientTop * sy;
+                if (clipX) {
+                    left = Math.max(left, l);
+                    right = Math.min(right, l + el.clientWidth * sx);
+                }
+                if (clipY) {
+                    top = Math.max(top, t);
+                    bottom = Math.min(bottom, t + el.clientHeight * sy);
                 }
             }
             return { left, top, right, bottom };
@@ -573,9 +642,11 @@ export function installWallpaper(payload = {}) {
             for (let el = document.body.firstElementChild; el; el = el.nextElementSibling) {
                 if (el.hasAttribute('data-overlay-scrollbar-track')) tracks.push(el);
             }
+            floatingTrackPresent = tracks.length > 0;
             if (tracks.length === 0) return;
 
             // Phase 1: read-only layout measurements & clip calculation (avoids layout thrashing)
+            const now = Date.now();
             const writes = [];
             for (const track of tracks) {
                 if (!observedTracks.has(track)) {
@@ -595,7 +666,7 @@ export function installWallpaper(payload = {}) {
                 }
                 const horizontal = track.dataset.orientation === 'horizontal';
                 const owner = findTrackOwner(track, tr, horizontal);
-                const nextClip = owner ? computeClipInsets(computeClipRect(owner), tr) : '';
+                const nextClip = owner ? computeClipInsets(computeClipRect(owner, now), tr) : '';
                 const clipChanged = appliedClip.get(track) !== nextClip || Boolean(track.style.clipPath) !== Boolean(nextClip);
                 const elevateChanged = shouldElevate !== currentlyElevated;
                 if (clipChanged || elevateChanged) {
@@ -670,8 +741,11 @@ export function installWallpaper(payload = {}) {
                 return;
             }
 
-            // Phase 1: discover open Shadow DOM hosts & measure holes/overlays (read-only)
-            discoverShadowHosts();
+            // Phase 1: discover open Shadow DOM hosts (on demand) & measure holes/overlays (read-only)
+            if (shadowHostsDirty || shadowHostMap.size === 0) {
+                discoverShadowHosts();
+                shadowHostsDirty = false;
+            }
             const vw = window.innerWidth;
             const vh = window.innerHeight;
             const nextHoleTargets = new Set();
@@ -841,13 +915,118 @@ export function installWallpaper(payload = {}) {
         };
 
         const holeResizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleBrowserSync) : null;
+        const observedLayoutTargets = new Set();
+        const layoutResizeObserver = typeof ResizeObserver === 'function'
+            ? new ResizeObserver(() => {
+                if (disposed) return;
+                layoutDirty = true;
+                state.layoutVersion++;
+            })
+            : null;
+        const syncLayoutObservers = targets => {
+            if (!layoutResizeObserver) return;
+            const next = new Set(targets.filter(el => el instanceof HTMLElement && el.isConnected));
+            for (const prev of observedLayoutTargets) {
+                if (!next.has(prev)) {
+                    layoutResizeObserver.unobserve(prev);
+                    observedLayoutTargets.delete(prev);
+                }
+            }
+            for (const el of next) {
+                if (!observedLayoutTargets.has(el)) {
+                    layoutResizeObserver.observe(el);
+                    observedLayoutTargets.add(el);
+                }
+            }
+        };
+
+        const overviewMenuNodes = new Set();
+        const observedPortalRoots = new Set();
+        const syncOverviewMenus = () => {
+            if (disposed || !document.body) return;
+            const triggers = document.querySelectorAll('[data-testid="titlebar-more-actions"]');
+            const triggerIds = new Set();
+            const controlledIds = new Set();
+            for (const trigger of triggers) {
+                if (trigger.id) triggerIds.add(trigger.id);
+                const controls = trigger.getAttribute('aria-controls');
+                if (controls) {
+                    for (const token of controls.trim().split(/\s+/)) {
+                        if (token) controlledIds.add(token);
+                    }
+                }
+            }
+            const nextMenus = new Set();
+            if (triggerIds.size > 0 || controlledIds.size > 0) {
+                const allMenus = [...document.querySelectorAll('[role="menu"]')];
+                for (const menu of allMenus) {
+                    if (!(menu instanceof HTMLElement)) continue;
+                    const labelledBy = menu.getAttribute('aria-labelledby');
+                    if ((labelledBy && triggerIds.has(labelledBy)) || (menu.id && controlledIds.has(menu.id))) {
+                        nextMenus.add(menu);
+                    }
+                }
+                let grew = nextMenus.size > 0;
+                while (grew) {
+                    grew = false;
+                    for (const menu of allMenus) {
+                        if (!(menu instanceof HTMLElement) || nextMenus.has(menu)) continue;
+                        let linked = false;
+                        for (const parentMenu of nextMenus) {
+                            if (parentMenu.contains(menu)) { linked = true; break; }
+                        }
+                        if (!linked) {
+                            const labelledBy = menu.getAttribute('aria-labelledby');
+                            if (labelledBy) {
+                                const labelEl = document.getElementById(labelledBy);
+                                if (labelEl) {
+                                    for (const parentMenu of nextMenus) {
+                                        if (parentMenu.contains(labelEl)) { linked = true; break; }
+                                    }
+                                }
+                            }
+                        }
+                        if (linked) {
+                            nextMenus.add(menu);
+                            grew = true;
+                        }
+                    }
+                }
+            }
+            for (const prev of overviewMenuNodes) {
+                if (!nextMenus.has(prev)) {
+                    prev.removeAttribute('data-ag-ui-overview-surface');
+                    overviewMenuNodes.delete(prev);
+                }
+            }
+            for (const next of nextMenus) {
+                if (!overviewMenuNodes.has(next)) {
+                    next.setAttribute('data-ag-ui-overview-surface', 'true');
+                    overviewMenuNodes.add(next);
+                }
+            }
+        };
+        const portalObserver = new MutationObserver(syncOverviewMenus);
+        const observePortalRoots = () => {
+            if (disposed || !document.body) return;
+            for (const prev of observedPortalRoots) {
+                if (!prev.isConnected) observedPortalRoots.delete(prev);
+            }
+            for (let el = document.body.firstElementChild; el; el = el.nextElementSibling) {
+                if (el.hasAttribute('data-base-ui-portal') && !observedPortalRoots.has(el)) {
+                    portalObserver.observe(el, { childList: true, subtree: true });
+                    observedPortalRoots.add(el);
+                }
+            }
+        };
 
         const trackStyleObserver = new MutationObserver(scheduleFloatingSync);
         const trackObserver = new MutationObserver(records => {
             let externalChange = false;
+            let addedExternal = false;
             for (const rec of records) {
                 for (const node of rec.addedNodes) {
-                    if (!isShadowOccluderNode(node)) { externalChange = true; break; }
+                    if (!isShadowOccluderNode(node)) { externalChange = true; addedExternal = true; break; }
                 }
                 if (externalChange) break;
                 for (const node of rec.removedNodes) {
@@ -856,7 +1035,12 @@ export function installWallpaper(payload = {}) {
                 if (externalChange) break;
             }
             if (!externalChange) return;
-            if (hasFloatingTrack()) scheduleFloatingSync();
+            if (addedExternal) {
+                shadowHostsDirty = true;
+                observePortalRoots();
+            }
+            syncOverviewMenus();
+            if (refreshFloatingTrackFlag()) scheduleFloatingSync();
             if (hasBrowserHole()) scheduleBrowserSync();
         });
 
@@ -865,8 +1049,19 @@ export function installWallpaper(payload = {}) {
             if (target instanceof HTMLElement && target !== document.body && target !== document.documentElement) {
                 rememberScrollable(target);
             }
-            if (hasFloatingTrack()) scheduleFloatingSync();
-            if (hasBrowserHole()) scheduleBrowserSync();
+            if (floatingTrackPresent) scheduleFloatingSync();
+            if (hasBrowserHole()) {
+                if (observedHoleTargets.size === 0) {
+                    scheduleBrowserSync();
+                } else if (target instanceof Node) {
+                    for (const hole of observedHoleTargets) {
+                        if (target === hole || target.contains(hole)) {
+                            scheduleBrowserSync();
+                            break;
+                        }
+                    }
+                }
+            }
         };
         const onPointerOver = event => {
             const target = event.target;
@@ -874,13 +1069,10 @@ export function installWallpaper(payload = {}) {
                 attachShadowHost(target);
                 scheduleBrowserSync();
             }
-            if (syncRafId || !hasFloatingTrack()) return;
+            if (!floatingTrackPresent) return;
             if (!(target instanceof HTMLElement) || target === document.body || target === document.documentElement) return;
             if (target.childElementCount === 0 || recentScrollableSet.has(target)) return;
-            if (target.scrollHeight > target.clientHeight + 1 || target.scrollWidth > target.clientWidth + 1) {
-                rememberScrollable(target);
-                scheduleFloatingSync();
-            }
+            hoverCandidate = typeof WeakRef === 'function' ? new WeakRef(target) : target;
         };
         const onShadowInteract = event => {
             if (!hasBrowserHole()) return;
@@ -890,12 +1082,34 @@ export function installWallpaper(payload = {}) {
                 scheduleBrowserSync();
             }
         };
-        const onTransitionEnd = () => {
-            if (hasBrowserHole()) scheduleBrowserSync();
+        const onTransitionEnd = event => {
+            if (!hasBrowserHole()) return;
+            const target = event.target;
+            if (!(target instanceof HTMLElement)) {
+                scheduleBrowserSync();
+                return;
+            }
+            if (target.hasAttribute('data-browser-hole') ||
+                target.hasAttribute('data-split-root') ||
+                target.hasAttribute('data-split-sized') ||
+                target.hasAttribute('data-split-fill-edge') ||
+                target.hasAttribute('data-side-panel-body') ||
+                target.hasAttribute('data-side-panel-open') ||
+                target.hasAttribute('data-aux-pane-open')) {
+                scheduleBrowserSync();
+                return;
+            }
+            for (const hole of observedHoleTargets) {
+                if (target.contains(hole)) {
+                    scheduleBrowserSync();
+                    break;
+                }
+            }
         };
         const onResize = () => {
+            state.layoutVersion++;
             state.measureLayout();
-            if (hasFloatingTrack()) scheduleFloatingSync();
+            if (floatingTrackPresent) scheduleFloatingSync();
             if (hasBrowserHole() || appliedHoleClip || occluderMirrors.length > 0) scheduleBrowserSync();
         };
 
@@ -921,14 +1135,18 @@ export function installWallpaper(payload = {}) {
             hasCss: false,
             imageHash: '',
             layout: null,
+            layoutVersion: 0,
+            slotScanCache: null,
             hostColorScheme: detectHostColorScheme(),
             titlebar: null,
             titlebarHasCss: null,
             titlebarAt: 0,
             pendingShellColors: null,
-            diagnostics: { layoutMeasured: false, fallbackScans: 0 },
+            diagnostics: { layoutMeasured: false, fallbackScans: 0, layoutMeasures: 0 },
             measureLayout() {
                 lastMeasureAt = Date.now();
+                layoutDirty = false;
+                state.diagnostics.layoutMeasures++;
                 const w = window.innerWidth;
                 const h = window.innerHeight;
                 const insetEl = document.querySelector('.agy-inset-shell');
@@ -939,7 +1157,9 @@ export function installWallpaper(payload = {}) {
                 const leftNav = firstSplitChild && !noLeftNav ? firstSplitChild.getBoundingClientRect() : null;
                 const sidePaneEl = document.querySelector('[data-side-panel-body]') || document.querySelector(rightPane);
                 const sidePane = sidePaneEl?.getBoundingClientRect();
-                const strip = document.querySelector('[data-side-panel-strip]')?.getBoundingClientRect();
+                const stripEl = document.querySelector('[data-side-panel-strip]');
+                const strip = stripEl?.getBoundingClientRect();
+                syncLayoutObservers([insetEl, sheetEl, firstSplitChild, sidePaneEl, stripEl]);
                 const measured = computeLayoutMetrics({
                     width: w,
                     height: h,
@@ -962,11 +1182,25 @@ export function installWallpaper(payload = {}) {
                 const safeHash = typeof nextImageHash === 'string' ? nextImageHash : '';
                 const nextHasCss = Boolean(safeCss);
                 // Read layout & shell colors before writing DOM/adoptedStyleSheets to avoid forced sync style recalc.
-                state.hostColorScheme = detectHostColorScheme();
-                if (!state.layout || now - lastMeasureAt >= 2000) state.measureLayout();
-                state.pendingShellColors = (!state.titlebar || state.titlebarHasCss !== nextHasCss || now - state.titlebarAt >= 1000)
-                    ? shellColors()
-                    : null;
+                const viewportChanged = Boolean(state.layout) && (state.layout.width !== window.innerWidth || state.layout.height !== window.innerHeight);
+                const layoutTargetDisconnected = layoutResizeObserver
+                    ? (observedLayoutTargets.size === 0 || [...observedLayoutTargets].some(el => !el.isConnected))
+                    : (now - lastMeasureAt >= 2000);
+                if (!state.layout || layoutDirty || viewportChanged || layoutTargetDisconnected) {
+                    if (viewportChanged) state.layoutVersion++;
+                    state.measureLayout();
+                }
+                const needTitlebarSync = !state.titlebar || state.titlebarHasCss !== nextHasCss || now - state.titlebarAt >= 1000;
+                if (needTitlebarSync) {
+                    if (nextHasCss && state.titlebarHasCss === true && cachedShellColors) {
+                        state.pendingShellColors = cachedShellColors;
+                    } else {
+                        cachedShellColors = shellColors();
+                        state.pendingShellColors = cachedShellColors;
+                    }
+                } else {
+                    state.pendingShellColors = null;
+                }
                 state.hasCss = nextHasCss;
                 if (safeCss) {
                     if (nextImage !== undefined) {
@@ -1032,12 +1266,12 @@ export function installWallpaper(payload = {}) {
                         'content:"" !important;position:absolute !important;inset:0 !important;z-index:' + zIndex + ' !important;pointer-events:none !important;border-radius:inherit !important;box-sizing:border-box !important;padding:' + pad + ' !important;background:' + bg + ' !important;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0) !important;-webkit-mask-composite:xor !important;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0) !important;mask-composite:exclude !important;';
                     const raisedShadow = rim => 'box-shadow:inset 0 1px 0 var(--ag-ui-highlight-default),0 0 0 1px ' + rim + ',var(--ag-ui-card-shadow) !important;';
                     const outerFrameShadow = border => 'box-shadow:inset 0 0 0 1px ' + border + ',inset 0 1px 2px var(--ag-ui-inset-shadow),var(--ag-ui-drop-shadow) !important;';
-                    const leftDocked = '[data-testid="sidebar-split"] > :first-child:has(.bg-sidebar):not(:has([data-peek-surface]))';
-                    const leftShell = ':is([data-testid="sidebar-split"] > :first-child:not(:has([data-peek-surface])),[data-testid="sidebar-split"] [data-peek-surface="open"]) .h-full.w-full.flex.flex-col.bg-sidebar,.agy-inset-shell > [data-testid="sidebar-popover-backdrop"] + [role="dialog"]';
+                    const leftDocked = '[data-testid="sidebar-split"] > :first-child:has(> .bg-sidebar,> * > .bg-sidebar,> * > * > .bg-sidebar):not(:has(> [data-peek-surface],> [data-split-sized] > [data-peek-surface]))';
+                    const leftShell = ':is([data-testid="sidebar-split"] > :first-child:not(:has(> [data-peek-surface],> [data-split-sized] > [data-peek-surface])),[data-testid="sidebar-split"] [data-peek-surface="open"]) .h-full.w-full.flex.flex-col.bg-sidebar,.agy-inset-shell > [data-testid="sidebar-popover-backdrop"] + [role="dialog"]';
                     const leftSidebarScope = ':is([data-testid="sidebar-split"],.agy-inset-shell > [data-testid="sidebar-popover-backdrop"] + [role="dialog"])';
                     const activeSidebarRow = leftSidebarScope + ' .agy-sidebar-row:is(:hover,:focus-visible,:has(:focus-visible),:has(.agy-row-actions [aria-expanded="true"]))';
                     const selectedSidebarRow = leftSidebarScope + ' .agy-sidebar-row[data-selected="true"]';
-                    const selectedSidebarRowHost = leftSidebarScope + ' [data-sidebar-row-id]:has(.agy-sidebar-row[data-selected="true"])';
+                    const selectedSidebarRowHost = leftSidebarScope + ' [data-sidebar-row-id]:has(> .agy-sidebar-row[data-selected="true"],> * > .agy-sidebar-row[data-selected="true"])';
                     const rightBody = '.agy-sheet [data-side-panel-body]:not([data-has-browser-hole="true"])';
                     const anyComposer = '[data-testid="agent-input-box"] .surface-composer';
                     const topComposer = '[data-testid="agent-input-box"] .surface-composer:has(> [data-testid="input-box-bottom-toolbar"])';
@@ -1055,7 +1289,7 @@ export function installWallpaper(payload = {}) {
                         leftDocked + ':not(:has(> [data-split-sized])) .h-full.w-full.flex.flex-col.bg-sidebar { position:relative;z-index:1001 !important; }' +
                         '[data-testid="sidebar-split"] .bg-sidebar .bg-sidebar,[data-testid="sidebar-split"] .bg-sidebar .agy-row-actions::before,.agy-inset-shell > [data-testid="sidebar-popover-backdrop"] + [role="dialog"] .bg-sidebar .bg-sidebar,.agy-inset-shell > [data-testid="sidebar-popover-backdrop"] + [role="dialog"] .agy-row-actions::before { background:transparent !important; }' +
                         activeSidebarRow + ' .agy-row-actions:not(:empty) { position:relative !important;inset:auto !important;padding-left:0 !important;height:16px !important;margin-right:-4px !important; }' +
-                        activeSidebarRow + ':has(.agy-row-actions:not(:empty)) .agy-row-status { display:none !important; }' +
+                        activeSidebarRow + ' .agy-row-actions:not(:empty) ~ .agy-row-status { display:none !important; }' +
                         leftShell + ' {' + flatBg(leftSidebar.innerBg, leftSidebar.effectiveBlur) + 'box-shadow:none !important; }';
                     const rightPanelRules =
                         rightPane + ' .browser-hole-ancestor { background:transparent !important; }' +
@@ -1090,11 +1324,13 @@ export function installWallpaper(payload = {}) {
                               selectedSidebarRow + '::before { content:"" !important;position:absolute !important;inset:3px !important;z-index:-1 !important;pointer-events:none !important;border-radius:calc(var(--nux-radius-md,12px) - 3px) !important;background:' + selectedRow.innerBg + ' !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;' + raisedShadow(selectedRow.innerRim) + ' }'
                             : selectedSidebarRow + ' { position:relative !important;z-index:1 !important;border-top:0 !important;background-clip:border-box !important;--row-bg:transparent !important;' + flatBg(selectedRow.innerBg, selectedRow.effectiveBlur) + 'box-shadow:inset 0 0 0 1px ' + selectedRow.outerBorder + ' !important; }' +
                               selectedSidebarRow + '::before,' + selectedSidebarRow + '::after { content:none !important; }');
+                    const overviewSurfaceStyle = flatBg(overview.innerBg, overview.effectiveBlur) + 'border-color:' + overview.outerBorder + ' !important;box-shadow:none !important;';
                     const overviewRules =
-                        overviewHosts + ' { z-index:1002 !important;' + flatBg(overview.innerBg, overview.effectiveBlur) + 'border-color:' + overview.outerBorder + ' !important;box-shadow:none !important; }';
+                        overviewHosts + ' { z-index:1002 !important;' + overviewSurfaceStyle + ' }' +
+                        '[data-ag-ui-overview-surface="true"] {' + overviewSurfaceStyle + ' }';
                     layout.replaceSync(
                         themeTokens +
-                        '#antigravity-ui-background { position:fixed; inset:0; z-index:1000; pointer-events:none; overflow:hidden; contain:paint; container-type:size; }' +
+                        '#antigravity-ui-background { position:fixed; inset:0; z-index:1000; pointer-events:none; overflow:hidden; contain:strict; container-type:size; }' +
                         '.agy-sheet { z-index:auto !important; }' +
                         rightPane + ' { position:relative; z-index:auto !important; }' +
                         rightPane + ' > .h-full.w-full { z-index:auto !important; }' +
@@ -1107,11 +1343,11 @@ export function installWallpaper(payload = {}) {
                         '.agy-sheet > .pointer-events-none.overflow-clip iframe,[data-side-panel-body]:not([data-has-browser-hole="true"]) iframe { background:transparent !important; }' +
                         'iframe[data-ag-ui-iframe-scheme="light"] { color-scheme:light !important; }' +
                         'iframe[data-ag-ui-iframe-scheme="dark"] { color-scheme:dark !important; }' +
-                        '.agy-inset-shell > .absolute.left-0.top-0,.agy-inset-shell > .absolute.right-0,[data-testid="sidebar-peek-hot-zone"],[data-testid="sidebar-split"] [data-split-sized]:has([data-peek-surface="open"]),.agy-inset-shell > [data-testid="sidebar-popover-backdrop"],.agy-inset-shell > [data-testid="sidebar-popover-backdrop"] + [role="dialog"],.fixed.z-40:has(> [data-testid="voice-dock-composer"]) { z-index:1003 !important; }' +
+                        '.agy-inset-shell > .absolute.left-0.top-0,.agy-inset-shell > .absolute.right-0,[data-testid="sidebar-peek-hot-zone"],[data-testid="sidebar-split"] [data-split-sized]:has(> [data-peek-surface="open"]),.agy-inset-shell > [data-testid="sidebar-popover-backdrop"],.agy-inset-shell > [data-testid="sidebar-popover-backdrop"] + [role="dialog"],.fixed.z-40:has(> [data-testid="voice-dock-composer"]) { z-index:1003 !important; }' +
                         '.agy-inset-shell > .absolute.right-0 > div { background:transparent !important; }' +
                         '.agy-inset-shell > .absolute.right-0 > div > .right-full { background:none !important; }' +
                         '[data-testid="title-menu-bar"] [data-testid="title-menu-bar-item"],[data-main-content-header]:not([data-has-browser-hole="true"]) > *,[data-side-panel-strip]:not([data-has-browser-hole="true"]) > *,.agy-sheet .agy-home { position:relative;z-index:1001 !important; }' +
-                        '.agy-sheet .relative.z-10:has([data-testid="agent-input-box"]),.agy-sheet .z-\\[1\\]:has([data-testid="agent-input-box"]) { z-index:1001 !important; }' +
+                        '.agy-sheet :is(.relative.z-10,.z-\\[1\\]):has(> [data-testid="agent-input-box"],> * > [data-testid="agent-input-box"]) { z-index:1001 !important; }' +
                         composerRules +
                         // Required per CSS Filter Effects L2: host `isolation: isolate` establishes a Backdrop Root
                         // that blocks user-bubble backdrop-filter; `position: relative; z-index: 1001` does not.
@@ -1119,7 +1355,7 @@ export function installWallpaper(payload = {}) {
                         (bubble.cover && bubble.effectiveBlur > 0 ? 'mask-image:none !important;-webkit-mask-image:none !important;' : '') + ' }' +
                         ':is([data-testid="side-question-tab-conversation"],[data-testid="subagent-tab-conversation"],[data-testid="conversation-view"] > .relative.min-h-0) > .absolute.bottom-0.z-10.pointer-events-none { background:none !important; }' +
                         '[data-testid="autoscroll-viewport"] ~ [data-testid="overlay-scrollbar"],[data-testid="autoscroll-viewport"] ~ .agy-scroll-bottom,[data-testid="bottom-terminal-panel-resize-handle"],body > [data-overlay-scrollbar-track]:is([style*="z-index: 51"],[style*="z-index:51"],[data-ag-ui-elevated-track="true"]) { z-index:1001 !important; }' +
-                        '[data-testid="conversation-view"] > .pointer-events-none.inset-y-0.left-0:has(> [data-testid="conversation-navigator"]),[data-testid="conversation-navigator"],[data-testid="conversation-view"] .sticky.top-0:has([data-testid="find-bar-match-count"]),[data-main-content-body] .absolute.top-4.right-4:has(> button:is([aria-label="Close"],[aria-label="关闭"],[data-testid*="close"])),.selection-popup,[data-comment-bubble-popover="true"],[data-testid="pdf-selected-annotation-popover"],[data-testid="comment-box"].absolute { z-index:1002 !important; }' +
+                        '[data-testid="conversation-view"] > .pointer-events-none.inset-y-0.left-0:has(> [data-testid="conversation-navigator"]),[data-testid="conversation-navigator"],[data-testid="conversation-view"] > .sticky.top-0:has([data-testid="find-bar-match-count"]),[data-main-content-body] .absolute.top-4.right-4:has(> button:is([aria-label="Close"],[aria-label="关闭"],[data-testid*="close"])),.selection-popup,[data-comment-bubble-popover="true"],[data-testid="pdf-selected-annotation-popover"],[data-testid="comment-box"].absolute { z-index:1002 !important; }' +
                         '[data-main-content-body] [data-split-sized]:not(:has(> [data-peek-surface])) { z-index:auto !important; }' +
                         bubbleRules +
                         selectedRowRules +
@@ -1132,7 +1368,8 @@ export function installWallpaper(payload = {}) {
                     );
                     currentSurfaces = signature;
                 }
-                if (hasFloatingTrack()) scheduleFloatingSync();
+                if (surfacesChanged) syncOverviewMenus();
+                if (floatingTrackPresent) scheduleFloatingSync();
                 if (hasBrowserHole() || appliedHoleClip || occluderMirrors.length > 0) scheduleBrowserSync();
                 refreshLease();
             },
@@ -1144,7 +1381,7 @@ export function installWallpaper(payload = {}) {
                     state.titlebar &&
                     state.titlebarHasCss === state.hasCss &&
                     now - state.titlebarAt < 1000) return;
-                const base = (!force && prefetched) ? prefetched : shellColors();
+                const base = (!force && prefetched) ? prefetched : (cachedShellColors = shellColors());
                 const overlay = state.hasCss ? { color: '#00000000', symbolColor: base.symbolColor } : base;
                 if (!force &&
                     state.titlebar?.color === overlay.color &&
@@ -1180,6 +1417,18 @@ export function installWallpaper(payload = {}) {
                 trackStyleObserver.takeRecords();
                 holeResizeObserver?.disconnect();
                 observedHoleTargets.clear();
+                layoutResizeObserver?.disconnect();
+                observedLayoutTargets.clear();
+                portalObserver.disconnect();
+                observedPortalRoots.clear();
+                for (const menu of overviewMenuNodes) menu.removeAttribute('data-ag-ui-overview-surface');
+                overviewMenuNodes.clear();
+                for (const strayMenu of document.querySelectorAll('[data-ag-ui-overview-surface]')) {
+                    strayMenu.removeAttribute('data-ag-ui-overview-surface');
+                }
+                hoverCandidate = null;
+                cachedShellColors = null;
+                state.slotScanCache = null;
                 for (const host of [...shadowHostMap.keys()]) detachShadowHost(host);
                 clearShadowOccluders();
                 for (const stray of document.body?.querySelectorAll(':scope > [data-ag-ui-shadow-occluder]') || []) {
@@ -1213,11 +1462,13 @@ export function installWallpaper(payload = {}) {
         const observer = new MutationObserver(records => {
             observeBody();
             if (records.some(r => r.target === document.body && r.attributeName === 'data-has-browser-hole')) {
+                shadowHostsDirty = true;
                 scheduleBrowserSync();
             }
             const nextTheme = themeSignature();
             if (nextTheme === currentTheme) return;
             currentTheme = nextTheme;
+            cachedShellColors = null;
             state.hostColorScheme = detectHostColorScheme();
             if (!disposed && window[key] === state && state.hasCss) {
                 Promise.resolve(state.syncTitlebar(true)).catch(() => {});
@@ -1227,8 +1478,13 @@ export function installWallpaper(payload = {}) {
             if (bodyObserved || !document.body) return;
             observer.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-agy-theme', 'data-has-browser-hole'] });
             trackObserver.observe(document.body, { childList: true });
-            if (hasFloatingTrack()) scheduleFloatingSync();
-            if (hasBrowserHole()) scheduleBrowserSync();
+            observePortalRoots();
+            syncOverviewMenus();
+            if (refreshFloatingTrackFlag()) scheduleFloatingSync();
+            if (hasBrowserHole()) {
+                shadowHostsDirty = true;
+                scheduleBrowserSync();
+            }
             bodyObserved = true;
         };
         observer.observe(document.documentElement, {
@@ -1274,7 +1530,7 @@ export const computeShadowOverlayRects = exportedHelpers.computeShadowOverlayRec
 // installPluginPanelSurface.toString() can be evaluated directly inside OOPIFs.
 export function installPluginPanelSurface(payload = {}) {
     const version = 18;
-    const revision = 36;
+    const revision = 37;
 
     const shouldIgnoreLease = (active, incoming) => {
         if (!active) return false;
@@ -1489,7 +1745,9 @@ export function installPluginPanelSurface(payload = {}) {
         let incrementalRaf = 0;
         let bodyObserved = false;
         let lastMetricsSig = '';
-        let lastWasVisible = window.innerWidth > 0 && window.innerHeight > 0;
+        const isPanelVisible = () => window.innerWidth > 0 && window.innerHeight > 0;
+        let lastWasVisible = isPanelVisible();
+        let dirtyWhileHidden = false;
         let canvasColors = [];
         let primaryCanvas = null;
         let effectiveColorScheme = hostColorScheme === 'light' ? 'light' : 'dark';
@@ -1739,17 +1997,32 @@ export function installPluginPanelSurface(payload = {}) {
             sheet.disabled = false;
             state.colorScheme = effectiveColorScheme;
             state.diagnostics.scans++;
+            domObserver.takeRecords();
+            rootObserver.takeRecords();
         };
 
         const flushPendingNodes = () => {
             incrementalRaf = 0;
             if (disposed || pendingNodes.size === 0) return;
+            if (!isPanelVisible()) {
+                dirtyWhileHidden = true;
+                pendingNodes.clear();
+                return;
+            }
             if (!primaryCanvas) {
                 pendingNodes.clear();
                 fullRescan();
                 return;
             }
-            const batch = [...pendingNodes];
+            const batch = [];
+            for (const node of pendingNodes) {
+                if (!node || !node.isConnected) continue;
+                let covered = false;
+                for (let p = node.parentElement; p && p !== document.body; p = p.parentElement) {
+                    if (pendingNodes.has(p)) { covered = true; break; }
+                }
+                if (!covered) batch.push(node);
+            }
             pendingNodes.clear();
             const budget = { left: MAX_SCAN_NODES };
             const writes = [];
@@ -1764,6 +2037,7 @@ export function installPluginPanelSurface(payload = {}) {
                 walkSubtree(root, budget, writes, visited);
             }
             applySurfaceWrites(writes);
+            state.diagnostics.incrementalFlushes++;
         };
 
         const scheduleFullRescan = () => {
@@ -1784,6 +2058,11 @@ export function installPluginPanelSurface(payload = {}) {
             scheduleFullRescan();
         });
         const domObserver = new MutationObserver(records => {
+            if (!isPanelVisible()) {
+                dirtyWhileHidden = true;
+                if (pendingNodes.size > 0) pendingNodes.clear();
+                return;
+            }
             for (const rec of records) {
                 for (const node of rec.addedNodes) {
                     if (node.nodeType === 1) pendingNodes.add(node);
@@ -1792,9 +2071,10 @@ export function installPluginPanelSurface(payload = {}) {
             if (pendingNodes.size > 0) scheduleIncremental();
         });
         const onResize = () => {
-            const visible = window.innerWidth > 0 && window.innerHeight > 0;
-            if (visible && !lastWasVisible) {
+            const visible = isPanelVisible();
+            if (visible && (!lastWasVisible || dirtyWhileHidden)) {
                 lastWasVisible = true;
+                dirtyWhileHidden = false;
                 scheduleFullRescan();
             } else if (!visible) {
                 lastWasVisible = false;
@@ -1818,7 +2098,7 @@ export function installPluginPanelSurface(payload = {}) {
             generation,
             empty: false,
             colorScheme: effectiveColorScheme,
-            diagnostics: { scans: 0 },
+            diagnostics: { scans: 0, incrementalFlushes: 0 },
             update({ sidebar: nextSidebar = {}, hostColorScheme: nextHostScheme } = {}) {
                 refreshLease();
                 observeBody();
@@ -1829,10 +2109,11 @@ export function installPluginPanelSurface(payload = {}) {
                 const normalizedHostScheme = nextHostScheme === 'light' ? 'light' : 'dark';
                 const schemeChanged = normalizedHostScheme !== currentHostScheme;
                 currentHostScheme = normalizedHostScheme;
-                const nowVisible = window.innerWidth > 0 && window.innerHeight > 0;
+                const nowVisible = isPanelVisible();
                 const becameVisible = nowVisible && !lastWasVisible;
                 lastWasVisible = nowVisible;
-                if (state.diagnostics.scans === 0 || becameVisible || (schemeChanged && !primaryCanvas)) {
+                if (state.diagnostics.scans === 0 || becameVisible || (nowVisible && dirtyWhileHidden) || (schemeChanged && !primaryCanvas)) {
+                    if (nowVisible) dirtyWhileHidden = false;
                     fullRescan();
                 } else {
                     renderStylesheet();

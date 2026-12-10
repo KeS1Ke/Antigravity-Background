@@ -171,9 +171,10 @@
             fit: effectiveScale === 100 ? 'contain' : `calc(${containWidth} * ${scaleFactor}) auto`,
             tile: `calc(${balancedWidth} * ${scaleFactor}) auto`,
         }[base.mode];
-        const blurFilter = base.blur > 0
-            ? `blur(calc(${base.blur} * min(100cqw, 100cqh * 16 / 9) / 1920))`
-            : 'blur(0px)';
+        const filterParts = [];
+        if (base.blur > 0) filterParts.push(`blur(calc(${base.blur} * min(100cqw, 100cqh * 16 / 9) / 1920))`);
+        if (base.brightness !== 100) filterParts.push(`brightness(${base.brightness}%)`);
+        const filterRule = filterParts.length > 0 ? `filter: ${filterParts.join(' ')};` : '';
         const fadeMask = base.fade > 0 ? `mask-image: linear-gradient(to right, transparent, black ${base.fade}%);` : '';
         const tileBg = base.mode === 'tile' && base.imageColor
             ? `background-color: ${base.imageColor};`
@@ -190,7 +191,7 @@
             background-size: ${backgroundSize};
             ${tileBg}
             opacity: ${base.opacity / 100};
-            filter: ${blurFilter} brightness(${base.brightness}%);
+            ${filterRule}
             ${fadeMask}
         `;
     }

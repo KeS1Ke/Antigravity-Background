@@ -25,41 +25,56 @@ const RENDERER_KEY = `${RENDERER_VERSION}:${RENDERER_REVISION}`;
 const PLUGIN_HEARTBEAT_SKIP_MS = 3000;
 const ATTACH_RETRY_DELAYS = [80, 120, 200, 350, 600, 1000, 1500];
 const HOST_PROBE_EXPRESSION = 'window === window.top && Boolean(window.electronNative && window.nativeStorage)';
-const COLLECT_PLUGIN_SLOTS_BODY =
+const COLLECT_PLUGIN_SLOTS_RAW =
     'const rightBody = document.querySelector(\'[data-side-panel-body]:not([data-has-browser-hole="true"])\');' +
-    'const rightRect = rightBody ? rightBody.getBoundingClientRect() : null;' +
-    'const hasRightRect = Boolean(rightRect && rightRect.width > 0 && rightRect.height > 0);' +
-    'const entries = [];' +
+    'const rawEntries = [];' +
     'const seen = new Set();' +
-    'const collect = (iframe, slot) => {' +
+    'const collectRaw = (iframe, slot) => {' +
     'if (!iframe || seen.has(iframe)) return;' +
     'seen.add(iframe);' +
     'const sidecarId = slot?.getAttribute("data-sidecar-id") || "";' +
     'const src = iframe.getAttribute("src") || "";' +
     'if (sidecarId === "antigravity-ui/panel" || /^plugin:\\/\\/antigravity-ui--panel-/i.test(src)) return;' +
+    'rawEntries.push({ iframe, slot, sidecarId, src, frameId: iframe.getAttribute("data-ag-ui-frame-id") || "", testId: slot?.getAttribute("data-testid") || "direct", frameKey: slot?.getAttribute("data-frame-key") || "", visible: slot?.getAttribute("data-visible") || "", slotStyle: slot?.getAttribute("style") || "", slotClass: slot?.getAttribute("class") || "" });' +
+    '};' +
+    'for (const overlay of document.querySelectorAll(".agy-sheet > .pointer-events-none.overflow-clip")) {' +
+    'for (const slot of overlay.children) {' +
+    'if (slot.tagName !== "DIV" && !slot.hasAttribute("data-testid")) continue;' +
+    'for (const iframe of slot.querySelectorAll("iframe")) collectRaw(iframe, slot);' +
+    '}' +
+    '}' +
+    'if (rightBody) { for (const iframe of rightBody.querySelectorAll("iframe")) collectRaw(iframe, null); }';
+const PLUGIN_SLOT_SCAN_BODY =
+    COLLECT_PLUGIN_SLOTS_RAW +
+    'const agRenderer = window.__antigravityUiRenderer;' +
+    'const rawSig = (agRenderer?.layoutVersion ?? -1) + "|" + (rightBody ? "1:" + (rightBody.getAttribute("style") || "") : "0") + "\\n" + rawEntries.map(e => e.testId + "|" + e.sidecarId + "|" + e.frameKey + "|" + e.src + "|" + e.visible + "|" + e.frameId + "|" + e.slotStyle + "|" + e.slotClass).join("\\n");' +
+    'if (agRenderer && agRenderer.slotScanCache && agRenderer.slotScanCache.rawSig === rawSig) return agRenderer.slotScanCache.result;' +
+    'let rightRect;' +
+    'const getRightRect = () => { if (rightRect !== undefined) return rightRect; const r = rightBody ? rightBody.getBoundingClientRect() : null; rightRect = (r && r.width > 0 && r.height > 0) ? r : null; return rightRect; };' +
+    'const known = []; const unknownFlags = []; const allFlags = []; const sigs = [];' +
+    'for (const e of rawEntries) {' +
     'let isRightPanel = true;' +
-    'if (slot && slot.getAttribute("data-visible") === "true") {' +
-    'const r = slot.getBoundingClientRect();' +
+    'if (e.slot && e.visible === "true") {' +
+    'const r = e.slot.getBoundingClientRect();' +
     'if (r.width > 0 && r.height > 0) {' +
-    'if (!hasRightRect) { isRightPanel = false; }' +
+    'const rr = getRightRect();' +
+    'if (!rr) { isRightPanel = false; }' +
     'else {' +
     'const cx = r.left + r.width / 2; const cy = r.top + r.height / 2;' +
-    'isRightPanel = cx >= rightRect.left - 8 && cx <= rightRect.right + 8 && cy >= rightRect.top - 8 && cy <= rightRect.bottom + 8;' +
+    'isRightPanel = cx >= rr.left - 8 && cx <= rr.right + 8 && cy >= rr.top - 8 && cy <= rr.bottom + 8;' +
     '}' +
     '}' +
     '}' +
-    'entries.push({ iframe, frameId: iframe.getAttribute("data-ag-ui-frame-id") || "", isRightPanel, sig: (slot?.getAttribute("data-testid") || "direct") + "|" + sidecarId + "|" + (slot?.getAttribute("data-frame-key") || "") + "|" + src + "|" + (slot?.getAttribute("data-visible") || "") + "|" + (isRightPanel ? "1" : "0") });' +
-    '};' +
-    'for (const slot of document.querySelectorAll(\'.agy-sheet > .pointer-events-none.overflow-clip > :is([data-testid="sidecar-iframe-slot"],[data-testid="mcp-app-frame-slot"],div:has(iframe))\')) { for (const iframe of slot.querySelectorAll("iframe")) collect(iframe, slot); }' +
-    'if (rightBody) { for (const iframe of rightBody.querySelectorAll("iframe")) collect(iframe, null); }';
-const PLUGIN_SLOT_SCAN_BODY =
-    COLLECT_PLUGIN_SLOTS_BODY +
-    'const known = []; const unknownFlags = []; const allFlags = [];' +
-    'for (const e of entries) { allFlags.push(e.isRightPanel); if (e.frameId) known.push([e.frameId, e.isRightPanel]); else unknownFlags.push(e.isRightPanel); }' +
-    'return { sig: entries.map(e => e.sig).join("\\n"), known, unknownFlags, allFlags };';
+    'allFlags.push(isRightPanel);' +
+    'if (e.frameId) known.push([e.frameId, isRightPanel]); else unknownFlags.push(isRightPanel);' +
+    'sigs.push(e.testId + "|" + e.sidecarId + "|" + e.frameKey + "|" + e.src + "|" + e.visible + "|" + (isRightPanel ? "1" : "0"));' +
+    '}' +
+    'const scanResult = { sig: sigs.join("\\n"), known, unknownFlags, allFlags };' +
+    'if (agRenderer) agRenderer.slotScanCache = { rawSig, result: scanResult };' +
+    'return scanResult;';
 const PLUGIN_SLOT_SCAN_EXPRESSION = '(() => {' + PLUGIN_SLOT_SCAN_BODY + '})()';
-const PLUGIN_SLOT_UNKNOWN_ELEMENTS_EXPRESSION = '(() => {' + COLLECT_PLUGIN_SLOTS_BODY + 'return entries.filter(e => !e.frameId).map(e => e.iframe); })()';
-const PLUGIN_SLOT_ELEMENTS_EXPRESSION = '(() => {' + COLLECT_PLUGIN_SLOTS_BODY + 'return entries.map(e => e.iframe); })()';
+const PLUGIN_SLOT_UNKNOWN_ELEMENTS_EXPRESSION = '(() => {' + COLLECT_PLUGIN_SLOTS_RAW + 'return rawEntries.filter(e => !e.frameId).map(e => e.iframe); })()';
+const PLUGIN_SLOT_ELEMENTS_EXPRESSION = '(() => {' + COLLECT_PLUGIN_SLOTS_RAW + 'return rawEntries.map(e => e.iframe); })()';
 const FAST_EVAL_PREFIX =
     '(async (p, scanSlots) => {' +
     'if (window !== window.top || !window.electronNative || !window.nativeStorage) return { value: false, layout: null, hostColorScheme: null, pluginSlotScan: null };' +
