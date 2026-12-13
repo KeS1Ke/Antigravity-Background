@@ -24,34 +24,37 @@
 
 ## 效果展示
 
-### 主窗口全窗壁纸与磨砂界面效果
+### 主窗口全窗壁纸、单色图标与磨砂界面效果
 
-> 壁纸固定铺满整个窗口并覆盖顶部栏与左侧栏，同时保持左侧圆点进度条、分栏拖拽手柄、Overview 面板、第三方右侧栏插件面板与右侧扩展设置页完整清晰可交互。
+> 壁纸固定铺满整个窗口并覆盖顶部栏与左侧栏，同时保持自定义单色应用图标、左侧圆点进度条、分栏拖拽手柄、独立 Overview 面板、第三方右侧栏插件面板与右侧 `v0.3.12` 四分类设置页完整清晰可交互。
 
 ![主窗口全窗壁纸与右侧实时设置面板](docs/images/workspace-showcase.png)
 
-### 设置面板（深色 / 浅色主题）与弹窗拖拽调整
+### 统一顶部预览 + 4 顶层分类设置页与 1:1 拖拽弹窗
 
 <table>
   <tr>
-    <td align="center">
-      <img src="docs/images/settings-panel-dark.png" alt="深色主题设置面板" width="94%" />
+    <td align="center" width="33.3%">
+      <img src="docs/images/settings-panel-dark.png" alt="深色主题设置面板（会话浮层同步态）" width="100%" />
       <br />
-      <sub><b>深色主题设置页</b> · 常驻 1:1 窗口外观预览搭配 4 项顶层分类（壁纸 / 侧栏 / 会话浮层 / 个性化），支持预览双向高亮跳转；「会话浮层」默认开启同步时将左侧栏选中会话折叠为一行紧凑提示条</sub>
+      <sub><b>深色主题 · 会话浮层（同步态）</b><br />统一上方常驻 1:1 预览 + 4 项顶层分类，支持双向高亮跳转；开启同步时「左侧栏选中会话」折叠为一行紧凑提示条</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="docs/images/settings-panel-light.png" alt="浅色主题设置面板（独立配色展开态）" width="100%" />
+      <br />
+      <sub><b>浅色主题 · 会话浮层（独立配色）</b><br />点击「独立调整」即可展开「左侧栏选中会话」独立配置外圈/内部颜色与模糊，与「Overview 与菜单」互不串扰</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="docs/images/settings-panel-personalize.png" alt="个性化分类（单色自定义图标与主题）" width="100%" />
+      <br />
+      <sub><b>个性化 · 单色图标与主题</b><br />上传图片自动去底转单色透明 Mask 并随深浅主题自适应，支持双图标一键同步、尺寸/水印不透明度与渐隐控制</sub>
     </td>
   </tr>
   <tr>
-    <td align="center">
-      <img src="docs/images/settings-panel-light.png" alt="浅色主题设置面板" width="94%" />
+    <td align="center" colspan="3">
+      <img src="docs/images/drag-preview-modal.png" alt="背景拖拽调整弹窗" width="84%" />
       <br />
-      <sub><b>浅色主题设置页</b> · 窄侧栏自动切换为上下分区并保持分类条固定置顶；关闭同步后各表面与「Overview 面板」各自独立配色，镂空薄环仅着色最外层不穿透内部卡片</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <img src="docs/images/drag-preview-modal.png" alt="背景拖拽调整弹窗" width="88%" />
-      <br />
-      <sub><b>「壁纸 → 位置与构图 / 预览栏拖拽调整」弹窗</b> · 1:1 同步宿主窗口比例与分栏宽度，支持拖拽定位、滚轮缩放与界面遮罩切换</sub>
+      <sub><b>「拖拽调整」1:1 交互预览弹窗</b> · 同步宿主窗口比例与分栏宽度，支持鼠标拖拽定位、键盘方向键微调、滚轮缩放与界面遮罩切换</sub>
     </td>
   </tr>
 </table>
@@ -146,7 +149,7 @@ Antigravity 桌面端仅在开启本地环回调试端口（`--remote-debugging-
 
 - **右侧栏第三方插件面板底层兼容**：通过 CDP 自动发现并校验宿主右侧栏内挂载的跨源插件 OOPIF（涵盖 `plugin://` Sidecar UI 插件与 `mcp-app-frame-slot` MCP App 面板，自动排除插件自身、显式声明 `data-ag-ui-panel-native="true"` 的自适配插件、全页视图与对话流内联 iframe），透明化宿主插槽与插件画布、自动分级柔化吸顶工具条（清除超大 `100vmax` 不透明遮罩阴影）与中性卡片容器、保护按钮/弹窗/饱和高亮元素并自动对齐宿主与插件的 `color-scheme` 防止不透明画布回退；随右侧栏开关、不透明度与模糊实时联动，并在 `100%` 不透明或停用插件时无损还原。
 
-- **镂空外圈薄环与三表面独立/可选同步**：将左侧栏选中会话（`.agy-sidebar-row[data-selected="true"]`）、输入框（`.surface-composer`）与用户对话框气泡（`.agy-user-bubble-frame`）拆分为独立配置（`selectedRow*` / `composer*` / `bubble*`）并由 `syncDialogSurfaces`（默认 `true`）控制可选联动；开启「原版分层级感」时，通过 `mask-composite: exclude` 镂空伪元素仅着色最外层 `3–4px` 薄环带与 `1px` 描边（中心完全镂空不铺在内部卡片下方，消除半透明双重叠加与整框透色问题），并保持选中会话虚拟列表宿主 `[data-sidebar-row-id]` `z-index: 2`（低于 `z-index: 10` 吸顶分组头）且不改变行高与点击命中。
+- **镂空外圈薄环与会话窗口 / 选中会话同步归类**：将输入框（`.surface-composer`）、用户对话框气泡（`.agy-user-bubble-frame`）、侧边跳转预览框与左侧栏会话悬停弹窗统一归入 **「会话窗口」**（`composer*`，兼容历史 `bubble*` 字段），并与左侧栏选中会话（`.agy-sidebar-row[data-selected="true"]`，`selectedRow*`）通过 `syncDialogSurfaces`（默认 `true`）控制可选联动；开启「原版分层级感」时，通过 `mask-composite: exclude` 镂空伪元素仅着色最外层 `3–4px` 薄环带与 `1px` 描边（中心完全镂空不铺在内部卡片下方，消除半透明双重叠加与整框透色问题），并保持选中会话虚拟列表宿主 `[data-sidebar-row-id]` `z-index: 2`（低于 `z-index: 10` 吸顶分组头）且不改变行高与点击命中。
 
 - **顶栏菜单、会话头、右侧标签条与新会话欢迎区层级还原**：将左上角菜单项（`[data-testid="title-menu-bar"] [data-testid="title-menu-bar-item"]`）、主区会话头内容（`[data-main-content-header]:not([data-has-browser-hole="true"]) > *`）、右侧栏标签条内容（`[data-side-panel-strip]:not([data-has-browser-hole="true"]) > *`）与新会话首页容器（`.agy-sheet .agy-home`）抬升至 `z-index: 1001`，同时保持顶栏、标签条与项包装外层 `z-index: auto`（既不遮挡顶栏壁纸与浏览器孔洞画布，也不截断 `z-[8000]` 下拉菜单），避免高不透明度或低渐隐壁纸遮盖左上角文字、右侧标签与新会话居中欢迎文字。
 
@@ -178,7 +181,7 @@ Antigravity 桌面端仅在开启本地环回调试端口（`--remote-debugging-
 <details>
 <summary><b>3. 为什么非“平铺”模式下缩放最小只能到 100%？</b></summary>
 
-为避免壁纸缩小后四周露出原生深/浅纯色边界，非 `tile` 模式启用了全铺边界保护（缩放下限 `100%` 并在「打开预览」弹窗拖拽时按实际余量贴边钳制）；若希望缩小壁纸并按壁纸背景边界颜色向四周拓展，可切换布局为 **「平铺」**（支持 `20%–220%`，且不再拼接重复原图）。
+为避免壁纸缩小后四周露出原生深/浅纯色边界，非 `tile` 模式启用了全铺边界保护（缩放下限 `100%` 并在「拖拽调整」弹窗拖拽时按实际余量贴边钳制）；若希望缩小壁纸并按壁纸背景边界颜色向四周拓展，可切换布局为 **「平铺」**（支持 `20%–220%`，且不再拼接重复原图）。
 
 </details>
 
@@ -213,7 +216,7 @@ antigravity-UI/
 ├── assets/
 │   └── logo.png                    # 插件图标
 ├── plugin/
-│   ├── appearance.cjs              # 配置归一化、表面默认参数与壁纸样式生成
+│   ├── appearance.cjs              # 配置归一化、表面/图标默认参数、单色掩膜转换与壁纸样式生成
 │   └── persistence.cjs             # app.asar 自启开关与快捷方式备份/修复共享模块
 ├── sidecars/panel/
 │   ├── sidecar.json                # Sidecar 注册配置（右侧扩展面板）
@@ -224,7 +227,7 @@ antigravity-UI/
 │   ├── updater.mjs                 # GitHub Release 版本号更新检查、SHA-256 校验与热重载
 │   ├── archive.mjs                 # 安全的 ZIP / TAR.GZ 解压与运行时清单校验
 │   ├── sdk.mjs                     # Sidecar SDK 加载器
-│   ├── index.html                  # 设置页、拖拽预览弹窗与插件更新弹窗 DOM
+│   ├── index.html                  # 顶部预览 + 4 顶层分类设置页、拖拽预览弹窗与插件更新弹窗 DOM
 │   ├── styles.css                  # 设置页深浅主题与嵌入式样式
 │   └── app.js                      # 实时预览、BroadcastChannel 同步与更新/交互控制
 ├── docs/

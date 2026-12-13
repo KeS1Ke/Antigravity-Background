@@ -24,34 +24,37 @@
 
 ## Showcase
 
-### Full-Window Wallpaper & Frosted Workspace
+### Full-Window Wallpaper, Custom Monochrome Icons & Frosted Workspace
 
-> The wallpaper spans the entire window—including the title bar and left sidebar—while keeping the conversation navigator dots, split sash handles, Overview overlay, third-party right-sidebar plugin panels, and settings UI crisp and interactive.
+> The wallpaper spans the entire window—including the title bar and left sidebar—while keeping custom monochrome brand icons, conversation navigator dots, split sash handles, independent Overview overlays, third-party right-sidebar plugin panels, and the `v0.3.12` 4-category settings UI crisp and interactive.
 
 ![Full-window wallpaper with live right-sidebar settings panel](docs/images/workspace-showcase.png)
 
-### Settings Panel (Dark / Light Themes) & Interactive Drag Modal
+### Unified Top-Preview 4-Category Panel & 1:1 Drag Modal
 
 <table>
   <tr>
-    <td align="center">
-      <img src="docs/images/settings-panel-dark.png" alt="Dark theme settings panel" width="94%" />
+    <td align="center" width="33.3%">
+      <img src="docs/images/settings-panel-dark.png" alt="Dark theme settings panel (Conversation Surfaces synced)" width="100%" />
       <br />
-      <sub><b>Dark Theme Settings Panel</b> · Persistent 1:1 window preview paired with 4 top-level categories (Wallpaper / Sidebars / Conversation Surfaces / Personalize) and bidirectional preview highlighting; synced Selected Row collapses into a compact one-line bar</sub>
+      <sub><b>Dark Theme · Conversation Surfaces (Synced)</b><br />Unified top 1:1 live preview + 4 top-level tabs with bidirectional region highlight; synced Selected Row collapses into a compact one-line bar</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="docs/images/settings-panel-light.png" alt="Light theme settings panel (Independent colors expanded)" width="100%" />
+      <br />
+      <sub><b>Light Theme · Conversation Surfaces (Independent)</b><br />Click <b>Adjust Independently</b> to unlock separate hollow-ring colors &amp; blur for Selected Sidebar Row alongside independent Overview &amp; Menus</sub>
+    </td>
+    <td align="center" width="33.3%">
+      <img src="docs/images/settings-panel-personalize.png" alt="Personalize category (Monochrome brand icons and theme)" width="100%" />
+      <br />
+      <sub><b>Personalize · Monochrome Icons &amp; Theme</b><br />Auto-converts uploads into transparent monochrome masks tinted by <code>currentColor</code>, with one-click sync, size, opacity, and fade controls</sub>
     </td>
   </tr>
   <tr>
-    <td align="center">
-      <img src="docs/images/settings-panel-light.png" alt="Light theme settings panel" width="94%" />
+    <td align="center" colspan="3">
+      <img src="docs/images/drag-preview-modal.png" alt="Interactive drag preview modal" width="84%" />
       <br />
-      <sub><b>Light Theme Settings Panel</b> · Stacks cleanly on narrow sidebars while keeping the category bar pinned; turning off sync unlocks independent colors per surface with a hollow outer ring that never bleeds into inner cards</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <img src="docs/images/drag-preview-modal.png" alt="Interactive drag preview modal" width="88%" />
-      <br />
-      <sub><b>Interactive Drag Preview Modal</b> · Syncs 1:1 with the host window aspect ratio &amp; pane widths, supporting drag positioning, wheel zoom, and UI overlay toggle</sub>
+      <sub><b>Interactive 1:1 Drag Preview Modal</b> · Syncs with host window aspect ratio &amp; pane widths, supporting mouse drag, arrow-key nudging, wheel zoom, and UI overlay toggle</sub>
     </td>
   </tr>
 </table>
@@ -144,7 +147,7 @@ To prevent the full-window wallpaper layer (`z-index: 1000`) and translucent sur
 
 - **Zero-Overlap Sidebar Conversation Actions**: After making `.agy-row-actions::before` transparent for wallpaper pass-through, hovered, keyboard-focused, or menu-expanded (`aria-expanded="true"`) sidebar rows with non-empty action buttons switch `.agy-row-actions` to in-flow layout and hide `.agy-row-status`, allowing `.truncate` titles to ellipsis cleanly to the left of action buttons with zero overlap and zero row-height shift.
 - **Third-Party Right-Sidebar Plugin Panel Adaptation**: Automatically discovers and verifies cross-origin plugin OOPIFs mounted in the right sidebar (`plugin://` Sidecar UI plugins and `mcp-app-frame-slot` MCP App panels, excluding itself, opt-out `data-ag-ui-panel-native="true"` panels, full-page views, and inline conversation iframes), clearing opaque canvases, softening sticky bars and neutral cards, aligning cross-origin `color-scheme`, and restoring native appearance cleanly when disabled or at `100%` opacity.
-- **Hollow Outer Ring & Independent/Synced 3 Surfaces**: Separates selected sidebar row (`.agy-sidebar-row[data-selected="true"]`), composer (`.surface-composer`), and user bubble (`.agy-user-bubble-frame`) into independent settings (`selectedRow*` / `composer*` / `bubble*`) with optional `syncDialogSurfaces` sync. Layered mode paints only the outer `3–4px` ring via `mask-composite: exclude` pseudo-elements so semi-transparent outer colors never bleed behind inner cards.
+- **Hollow Outer Ring & Unified Conversation Window / Selected Row Sync**: Unifies composer (`.surface-composer`), user bubble (`.agy-user-bubble-frame`), conversation navigator preview cards, and sidebar hover cards under **Conversation Window** (`composer*`, retaining backward-compatible `bubble*` fields), with optional `syncDialogSurfaces` sync to the selected sidebar row (`.agy-sidebar-row[data-selected="true"]`, `selectedRow*`). Layered mode paints only the outer `3–4px` ring via `mask-composite: exclude` pseudo-elements so semi-transparent outer colors never bleed behind inner cards.
 - **Titlebar Menu, Conversation Header, Right Tab Strip & Home View Elevation**: Elevates titlebar menu items, non-hole main header and right tab strip children, and `.agy-sheet .agy-home` above the wallpaper layer (`z-index: 1001`) while keeping outer wrappers at `z-index: auto` so dropdowns (`z-[8000]`) and top-bar wallpaper remain unobstructed.
 - **Interactive Controls & Overlay Stacking**: Restores conversation navigator dots, overlay scrollbars, scroll-to-bottom button, find bar, selection/annotation popovers, terminal resize handle, split sashes (`[data-split-sash]` / `[data-testid="tiling-splitter"]`), and sidebar peek/drawer overlays.
 - **Viewport Clipping for Body-Mounted Floating Scrollbars**: Tracks container geometry and ancestor overflow chains for `body > [data-overlay-scrollbar-track]` elements and clips overflow via `clip-path: inset(...)` so nested scrollable status cards never protrude over headers or the composer.
@@ -209,7 +212,7 @@ antigravity-UI/
 ├── assets/
 │   └── logo.png                    # Plugin icon
 ├── plugin/
-│   ├── appearance.cjs              # Settings normalization, surface defaults & wallpaper CSS
+│   ├── appearance.cjs              # Settings normalization, surface/icon defaults, monochrome mask & wallpaper CSS
 │   └── persistence.cjs             # app.asar boot switch & shortcut backup/repair module
 ├── sidecars/panel/
 │   ├── sidecar.json                # Sidecar panel registration manifest
@@ -220,7 +223,7 @@ antigravity-UI/
 │   ├── updater.mjs                 # GitHub Release SemVer updater, SHA-256 & hot reload
 │   ├── archive.mjs                 # Safe ZIP / TAR.GZ extraction & runtime manifest check
 │   ├── sdk.mjs                     # Sidecar SDK loader
-│   ├── index.html                  # Settings panel, drag preview & update modal markup
+│   ├── index.html                  # Top-preview + 4-category panel, drag preview & update modal markup
 │   ├── styles.css                  # Light/dark theme & embedded panel styles
 │   └── app.js                      # Live preview, BroadcastChannel sync & UI controllers
 ├── docs/
