@@ -19,6 +19,6 @@
 ## 按需阅读索引
 
 - 变更模块边界、Sidecar HTTP API、环境变量、状态机或数据目录布局 → 读 [ARCHITECTURE.md](ARCHITECTURE.md)
-- 变更用户安装/卸载流程、功能说明、常见问题或仓库目录树 → 读 [README.md](README.md)
+- 变更用户安装/卸载流程、功能说明、常见问题或仓库目录树 → 读 [README.md](README.md) 与 [README.en.md](README.en.md)
 - 排查或调整宿主 DOM/CSS 兼容规则（`[data-browser-hole]`、标题栏 `MutationObserver`、浮动滚动条裁剪、拖拽边界保护、`composer*` 历史迁移）→ 查 [docs/adr/0001-live-preview.md](docs/adr/0001-live-preview.md)
 - 确认「实时预览」与「保存配置」术语边界 → 查 [GLOSSARY.md](GLOSSARY.md)

@@ -29,8 +29,14 @@
     </header>
     <main>
         <section class="card preview-panel" aria-labelledby="preview-heading">
-            <div class="section-label"><h2 id="preview-heading">图片预览</h2><span id="mode-label">适应</span></div>
-            <div id="preview" class="preview" role="img" aria-label="Antigravity 完整窗口外观示意预览：顶部栏、左侧导航、聊天区、消息气泡、Overview 面板、输入框与右侧栏">
+            <div class="section-label">
+                <h2 id="preview-heading">图片预览</h2>
+                <div class="preview-header-meta">
+                    <span id="mode-label">适应</span>
+                    <button id="quick-drag-preview" type="button" class="text-button accent-text-btn" data-open-drag-preview disabled>拖拽调整</button>
+                </div>
+            </div>
+            <div id="preview" class="preview" role="img" aria-label="Antigravity 完整窗口外观示意预览：顶部栏、左侧导航、聊天区、会话窗口、Overview 面板与右侧栏，点击区域可跳转对应设置">
                 <span id="empty">选择一张背景图片</span>
             </div>
             <div class="image-actions">
@@ -45,109 +51,168 @@
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8 10 12.5"/></svg>
                 </button>
                 <div id="category-tabs" class="category-tabs" role="tablist" aria-label="设置分类">
-                    <button id="tab-layout" type="button" role="tab" class="category-tab" data-category="layout" aria-controls="panel-layout" aria-selected="true" tabindex="0">图片布局</button>
-                    <button id="tab-adjust" type="button" role="tab" class="category-tab" data-category="adjust" aria-controls="panel-adjust" aria-selected="false" tabindex="-1">壁纸调整</button>
-                    <button id="tab-theme" type="button" role="tab" class="category-tab" data-category="theme" aria-controls="panel-theme" aria-selected="false" tabindex="-1">设置页主题</button>
-                    <button id="tab-left-sidebar" type="button" role="tab" class="category-tab" data-category="left-sidebar" aria-controls="panel-left-sidebar" aria-selected="false" tabindex="-1">左侧边栏</button>
-                    <button id="tab-selected-row" type="button" role="tab" class="category-tab" data-category="selected-row" aria-controls="panel-selected-row" aria-selected="false" tabindex="-1">左侧栏选中会话</button>
-                    <button id="tab-sidebar" type="button" role="tab" class="category-tab" data-category="sidebar" aria-controls="panel-sidebar" aria-selected="false" tabindex="-1">右侧面板</button>
-                    <button id="tab-composer" type="button" role="tab" class="category-tab" data-category="composer" aria-controls="panel-composer" aria-selected="false" tabindex="-1">输入框</button>
-                    <button id="tab-bubble" type="button" role="tab" class="category-tab" data-category="bubble" aria-controls="panel-bubble" aria-selected="false" tabindex="-1">对话框</button>
-                    <button id="tab-overview" type="button" role="tab" class="category-tab" data-category="overview" aria-controls="panel-overview" aria-selected="false" tabindex="-1">Overview 面板</button>
+                    <button id="tab-wallpaper" type="button" role="tab" class="category-tab" data-category="wallpaper" aria-controls="panel-wallpaper" aria-selected="true" tabindex="0">壁纸</button>
+                    <button id="tab-sidebars" type="button" role="tab" class="category-tab" data-category="sidebars" aria-controls="panel-sidebars" aria-selected="false" tabindex="-1">侧栏</button>
+                    <button id="tab-surfaces" type="button" role="tab" class="category-tab" data-category="surfaces" aria-controls="panel-surfaces" aria-selected="false" tabindex="-1">会话浮层</button>
+                    <button id="tab-personalize" type="button" role="tab" class="category-tab" data-category="personalize" aria-controls="panel-personalize" aria-selected="false" tabindex="-1">个性化</button>
                 </div>
                 <button type="button" class="category-nav" data-scroll-dir="1" aria-label="向右滚动分类" tabindex="-1" hidden>
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
                 </button>
             </div>
             <div class="card settings-panels">
-                <section id="panel-layout" class="settings-panel" role="tabpanel" aria-labelledby="tab-layout" data-category="layout">
-                    <div class="panel-header"><h2>图片布局</h2></div>
-                    <div class="modes" role="group" aria-label="图片布局">
-                        <button type="button" data-mode="fill" disabled><span class="mode-icon fill"></span>填充</button>
-                        <button type="button" data-mode="stretch" disabled><span class="mode-icon stretch"></span>拉伸</button>
-                        <button type="button" data-mode="fit" disabled><span class="mode-icon fit"></span>适应</button>
-                        <button type="button" data-mode="tile" disabled><span class="mode-icon tile"></span>平铺</button>
-                    </div>
-                </section>
-                <section id="panel-adjust" class="settings-panel" role="tabpanel" aria-labelledby="tab-adjust" data-category="adjust" hidden>
-                    <div class="panel-header">
-                        <h2>壁纸调整</h2>
-                        <div class="panel-header-actions">
-                            <button id="open-drag-preview" type="button" class="open-preview-button" disabled>打开预览</button>
-                            <button id="reset" type="button" class="text-button" disabled>重置</button>
+                <section id="panel-wallpaper" class="settings-panel" role="tabpanel" aria-labelledby="tab-wallpaper" data-category="wallpaper">
+                    <div class="panel-group">
+                        <div class="panel-group-header">
+                            <h3 class="panel-group-title">布局模式</h3>
+                        </div>
+                        <div class="modes" role="group" aria-label="图片布局">
+                            <button type="button" data-mode="fill" disabled><span class="mode-icon fill"></span>填充</button>
+                            <button type="button" data-mode="stretch" disabled><span class="mode-icon stretch"></span>拉伸</button>
+                            <button type="button" data-mode="fit" disabled><span class="mode-icon fit"></span>适应</button>
+                            <button type="button" data-mode="tile" disabled><span class="mode-icon tile"></span>平铺</button>
                         </div>
                     </div>
-                    <div id="controls"></div>
-                </section>
-                <section id="panel-theme" class="settings-panel" role="tabpanel" aria-labelledby="tab-theme" data-category="theme" hidden>
-                    <div class="panel-header"><h2>设置页主题</h2></div>
-                    <div class="section-label"><label for="theme">主题</label>
-                        <select id="theme" disabled><option value="system">跟随应用</option><option value="dark">深色</option><option value="light">浅色</option></select>
+                    <div class="panel-group">
+                        <div class="panel-group-header">
+                            <h3 class="panel-group-title">位置与构图</h3>
+                            <div class="panel-header-actions">
+                                <button id="open-drag-preview" type="button" class="open-preview-button" data-open-drag-preview disabled>拖拽调整</button>
+                                <button id="reset" type="button" class="text-button" disabled>重置参数</button>
+                            </div>
+                        </div>
+                        <div id="controls-position" class="surface-controls"></div>
+                    </div>
+                    <div class="panel-group">
+                        <div class="panel-group-header">
+                            <h3 class="panel-group-title">画面效果</h3>
+                        </div>
+                        <div id="controls-visual" class="surface-controls"></div>
                     </div>
                 </section>
-                <section id="panel-left-sidebar" class="settings-panel" role="tabpanel" aria-labelledby="tab-left-sidebar" data-category="left-sidebar" hidden>
-                    <div class="panel-header"><h2>左侧边栏</h2></div>
-                    <div class="surface-toggles">
-                        <label class="switch"><input id="left-sidebar-cover" type="checkbox" disabled> 显示底色</label>
+                <section id="panel-sidebars" class="settings-panel" role="tabpanel" aria-labelledby="tab-sidebars" data-category="sidebars" hidden>
+                    <div id="group-left-sidebar" class="panel-group" data-surface-group="leftSidebar">
+                        <div class="panel-group-header">
+                            <h3 class="panel-group-title">左侧边栏</h3>
+                        </div>
+                        <div class="surface-toggles">
+                            <label class="switch"><input id="left-sidebar-cover" type="checkbox" disabled> 显示底色</label>
+                        </div>
+                        <div id="left-sidebar-controls" class="surface-controls"></div>
                     </div>
-                    <div id="left-sidebar-controls" class="surface-controls"></div>
+                    <div id="group-sidebar" class="panel-group" data-surface-group="sidebar">
+                        <div class="panel-group-header">
+                            <h3 class="panel-group-title">右侧面板</h3>
+                            <span class="panel-group-hint">含第三方插件面板与本设置页</span>
+                        </div>
+                        <div class="surface-toggles">
+                            <label class="switch"><input id="sidebar-cover" type="checkbox" disabled> 显示底色</label>
+                        </div>
+                        <div id="sidebar-controls" class="surface-controls"></div>
+                    </div>
                 </section>
-                <section id="panel-selected-row" class="settings-panel" role="tabpanel" aria-labelledby="tab-selected-row" data-category="selected-row" hidden>
-                    <div class="panel-header"><h2>左侧栏选中会话</h2></div>
-                    <div class="surface-toggles">
-                        <label class="switch"><input id="selected-row-layered" type="checkbox" disabled> 原版分层级感</label>
-                        <label class="switch"><input id="selected-row-cover" type="checkbox" disabled> 显示底色</label>
-                        <label class="switch"><input type="checkbox" data-sync-dialog-surfaces="selectedRow" disabled> 同步三项设置</label>
+                <section id="panel-surfaces" class="settings-panel" role="tabpanel" aria-labelledby="tab-surfaces" data-category="surfaces" hidden>
+                    <div id="group-composer" class="panel-group" data-surface-group="composer">
+                        <div class="panel-group-header">
+                            <h3 class="panel-group-title">会话窗口</h3>
+                            <span class="panel-group-hint">输入框 · 对话框 · 侧边跳转与悬停预览框</span>
+                        </div>
+                        <div class="surface-toggles">
+                            <label class="switch"><input id="composer-layered" type="checkbox" disabled> 原版分层级感</label>
+                            <label class="switch"><input id="composer-cover" type="checkbox" disabled> 显示底色</label>
+                            <label class="switch"><input type="checkbox" data-sync-dialog-surfaces="composer" disabled> 同时应用于左侧栏选中会话</label>
+                        </div>
+                        <div class="color-controls">
+                            <div class="color-row"><label for="composerOuterColor">外圈颜色</label><input id="composerOuterColor" type="color" value="#131313" disabled><button type="button" data-reset-color="composerOuterColor" class="text-button" disabled>默认</button></div>
+                            <div class="color-row"><label for="composerInnerColor">内部颜色</label><input id="composerInnerColor" type="color" value="#131313" disabled><button type="button" data-reset-color="composerInnerColor" class="text-button" disabled>默认</button></div>
+                        </div>
+                        <div id="composer-controls" class="surface-controls"></div>
                     </div>
-                    <div class="color-controls">
-                        <div class="color-row"><label for="selectedRowOuterColor">外圈颜色</label><input id="selectedRowOuterColor" type="color" value="#131313" disabled><button type="button" data-reset-color="selectedRowOuterColor" class="text-button" disabled>默认</button></div>
-                        <div class="color-row"><label for="selectedRowInnerColor">内部颜色</label><input id="selectedRowInnerColor" type="color" value="#131313" disabled><button type="button" data-reset-color="selectedRowInnerColor" class="text-button" disabled>默认</button></div>
+                    <div id="group-selected-row" class="panel-group" data-surface-group="selectedRow">
+                        <div id="selected-row-synced-bar" class="sync-collapsed-bar">
+                            <div class="sync-collapsed-copy">
+                                <span class="panel-group-title">左侧栏选中会话</span>
+                                <span class="sync-badge">已与会话窗口同步</span>
+                            </div>
+                            <button id="selected-row-unsync" type="button" class="text-button accent-text-btn" disabled>独立调整</button>
+                        </div>
+                        <div id="selected-row-independent" hidden>
+                            <div class="panel-group-header">
+                                <h3 class="panel-group-title">左侧栏选中会话</h3>
+                                <div class="panel-header-actions">
+                                    <button id="selected-row-sync-to-composer" type="button" class="text-button accent-text-btn" disabled>同步至会话窗口</button>
+                                </div>
+                            </div>
+                            <div class="surface-toggles">
+                                <label class="switch"><input id="selected-row-layered" type="checkbox" disabled> 原版分层级感</label>
+                                <label class="switch"><input id="selected-row-cover" type="checkbox" disabled> 显示底色</label>
+                            </div>
+                            <div class="color-controls">
+                                <div class="color-row"><label for="selectedRowOuterColor">外圈颜色</label><input id="selectedRowOuterColor" type="color" value="#131313" disabled><button type="button" data-reset-color="selectedRowOuterColor" class="text-button" disabled>默认</button></div>
+                                <div class="color-row"><label for="selectedRowInnerColor">内部颜色</label><input id="selectedRowInnerColor" type="color" value="#131313" disabled><button type="button" data-reset-color="selectedRowInnerColor" class="text-button" disabled>默认</button></div>
+                            </div>
+                            <div id="selected-row-controls" class="surface-controls"></div>
+                        </div>
                     </div>
-                    <div id="selected-row-controls" class="surface-controls"></div>
+                    <div id="group-overview" class="panel-group" data-surface-group="overview">
+                        <div class="panel-group-header">
+                            <h3 class="panel-group-title">Overview 与菜单</h3>
+                            <span class="panel-group-hint">Overview 面板 · 顶部应用与更多菜单</span>
+                        </div>
+                        <div class="surface-toggles">
+                            <label class="switch"><input id="overview-cover" type="checkbox" disabled> 显示底色</label>
+                        </div>
+                        <div class="color-controls">
+                            <div class="color-row"><label for="overviewOuterColor">外圈颜色</label><input id="overviewOuterColor" type="color" value="#131313" disabled><button type="button" data-reset-color="overviewOuterColor" class="text-button" disabled>默认</button></div>
+                            <div class="color-row"><label for="overviewInnerColor">内部颜色</label><input id="overviewInnerColor" type="color" value="#131313" disabled><button type="button" data-reset-color="overviewInnerColor" class="text-button" disabled>默认</button></div>
+                        </div>
+                        <div id="overview-controls" class="surface-controls"></div>
+                    </div>
                 </section>
-                <section id="panel-sidebar" class="settings-panel" role="tabpanel" aria-labelledby="tab-sidebar" data-category="sidebar" hidden>
-                    <div class="panel-header"><h2>右侧面板</h2></div>
-                    <div class="surface-toggles">
-                        <label class="switch"><input id="sidebar-cover" type="checkbox" disabled> 显示底色</label>
+                <section id="panel-personalize" class="settings-panel" role="tabpanel" aria-labelledby="tab-personalize" data-category="personalize" hidden>
+                    <div class="panel-group">
+                        <div class="panel-group-header">
+                            <h3 class="panel-group-title">左上角标题栏图标</h3>
+                            <span class="panel-group-hint">自动转单色透明，随主题变色</span>
+                        </div>
+                        <div class="branding-row">
+                            <div id="app-logo-preview" class="branding-preview" aria-label="左上角图标预览">
+                                <span class="branding-glyph"></span>
+                            </div>
+                            <div class="branding-actions">
+                                <label class="file-button">选择图标<input id="app-logo-input" type="file" accept="image/png,image/jpeg,image/webp" disabled></label>
+                                <button id="app-logo-remove" type="button" disabled>恢复默认</button>
+                            </div>
+                        </div>
                     </div>
-                    <div id="sidebar-controls" class="surface-controls"></div>
-                </section>
-                <section id="panel-composer" class="settings-panel" role="tabpanel" aria-labelledby="tab-composer" data-category="composer" hidden>
-                    <div class="panel-header"><h2>输入框</h2></div>
-                    <div class="surface-toggles">
-                        <label class="switch"><input id="composer-layered" type="checkbox" disabled> 原版分层级感</label>
-                        <label class="switch"><input id="composer-cover" type="checkbox" disabled> 显示底色</label>
-                        <label class="switch"><input type="checkbox" data-sync-dialog-surfaces="composer" disabled> 同步三项设置</label>
+                    <div class="panel-group">
+                        <div class="panel-group-header">
+                            <h3 class="panel-group-title">欢迎页中央图标</h3>
+                        </div>
+                        <div class="branding-row">
+                            <div id="home-logo-preview" class="branding-preview branding-preview-lg" aria-label="欢迎页中央图标预览">
+                                <span class="branding-glyph"></span>
+                            </div>
+                            <div class="branding-actions">
+                                <label class="file-button">选择图标<input id="home-logo-input" type="file" accept="image/png,image/jpeg,image/webp" disabled></label>
+                                <button id="home-logo-copy-app" type="button" disabled>同步左上角</button>
+                                <button id="home-logo-remove" type="button" disabled>恢复默认</button>
+                            </div>
+                        </div>
+                        <div class="surface-toggles">
+                            <label class="switch"><input id="home-logo-hidden" type="checkbox" disabled> 隐藏中央图标</label>
+                            <label class="switch"><input id="home-logo-mask" type="checkbox" disabled> 保留底部渐隐水印</label>
+                        </div>
+                        <div id="branding-controls" class="surface-controls"></div>
                     </div>
-                    <div class="color-controls">
-                        <div class="color-row"><label for="composerOuterColor">外圈颜色</label><input id="composerOuterColor" type="color" value="#131313" disabled><button type="button" data-reset-color="composerOuterColor" class="text-button" disabled>默认</button></div>
-                        <div class="color-row"><label for="composerInnerColor">内部颜色</label><input id="composerInnerColor" type="color" value="#131313" disabled><button type="button" data-reset-color="composerInnerColor" class="text-button" disabled>默认</button></div>
+                    <div class="panel-group">
+                        <div class="panel-group-header">
+                            <h3 class="panel-group-title">设置页外观</h3>
+                        </div>
+                        <div class="section-label"><label for="theme">设置页主题</label>
+                            <select id="theme" disabled><option value="system">跟随应用</option><option value="dark">深色</option><option value="light">浅色</option></select>
+                        </div>
                     </div>
-                    <div id="composer-controls" class="surface-controls"></div>
-                </section>
-                <section id="panel-bubble" class="settings-panel" role="tabpanel" aria-labelledby="tab-bubble" data-category="bubble" hidden>
-                    <div class="panel-header"><h2>对话框</h2></div>
-                    <div class="surface-toggles">
-                        <label class="switch"><input id="bubble-layered" type="checkbox" disabled> 原版分层级感</label>
-                        <label class="switch"><input id="bubble-cover" type="checkbox" disabled> 显示底色</label>
-                        <label class="switch"><input type="checkbox" data-sync-dialog-surfaces="bubble" disabled> 同步三项设置</label>
-                    </div>
-                    <div class="color-controls">
-                        <div class="color-row"><label for="bubbleOuterColor">外圈颜色</label><input id="bubbleOuterColor" type="color" value="#131313" disabled><button type="button" data-reset-color="bubbleOuterColor" class="text-button" disabled>默认</button></div>
-                        <div class="color-row"><label for="bubbleInnerColor">内部颜色</label><input id="bubbleInnerColor" type="color" value="#131313" disabled><button type="button" data-reset-color="bubbleInnerColor" class="text-button" disabled>默认</button></div>
-                    </div>
-                    <div id="bubble-controls" class="surface-controls"></div>
-                </section>
-                <section id="panel-overview" class="settings-panel" role="tabpanel" aria-labelledby="tab-overview" data-category="overview" hidden>
-                    <div class="panel-header"><h2>Overview 面板</h2></div>
-                    <div class="surface-toggles">
-                        <label class="switch"><input id="overview-cover" type="checkbox" disabled> 显示底色</label>
-                    </div>
-                    <div class="color-controls">
-                        <div class="color-row"><label for="overviewOuterColor">外圈颜色</label><input id="overviewOuterColor" type="color" value="#131313" disabled><button type="button" data-reset-color="overviewOuterColor" class="text-button" disabled>默认</button></div>
-                        <div class="color-row"><label for="overviewInnerColor">内部颜色</label><input id="overviewInnerColor" type="color" value="#131313" disabled><button type="button" data-reset-color="overviewInnerColor" class="text-button" disabled>默认</button></div>
-                    </div>
-                    <div id="overview-controls" class="surface-controls"></div>
                 </section>
             </div>
         </section>
@@ -165,13 +230,13 @@
         <div class="sample-window" aria-hidden="true">
             <div class="sample-titlebar"><span>Antigravity</span><span>─　□　×</span></div>
             <div class="sample-workspace">
-                <div class="sample-side"><b>Antigravity</b><span>＋ 新对话</span><i></i><i></i><i></i><span class="sample-project">项目</span><div class="sample-side-selected"><div class="sample-side-selected-inner"><span>当前会话</span></div></div><i></i></div>
+                <div class="sample-side" data-preview-surface="leftSidebar"><b>Antigravity</b><span>＋ 新对话</span><i></i><i></i><i></i><span class="sample-project">项目</span><div class="sample-side-selected" data-preview-surface="selectedRow"><div class="sample-side-selected-inner"><span>当前会话</span></div></div><i></i></div>
                 <div class="sample-main">
-                    <div class="sample-overview"><b>Overview</b><span>Review</span><span>Files</span></div>
-                    <div class="sample-chat"><b>有什么可以帮你？</b><div class="sample-bubble"><div class="sample-bubble-inner"><span>调整对话框底色</span></div></div><i></i><i></i><i></i></div>
-                    <div class="sample-composer"><div class="sample-composer-bar"><span>Temp ▾</span><span>Local ▾</span></div><div class="sample-composer-inner"><span>输入消息…</span><span>＋　 Gemini <em>↑</em></span></div></div>
+                    <div class="sample-overview" data-preview-surface="overview"><b>Overview</b><span>Review</span><span>Files</span></div>
+                    <div class="sample-chat"><b>有什么可以帮你？</b><div class="sample-bubble" data-preview-surface="composer"><div class="sample-bubble-inner"><span>调整对话框底色</span></div></div><i></i><i></i><i></i></div>
+                    <div class="sample-composer" data-preview-surface="composer"><div class="sample-composer-bar"><span>Temp ▾</span><span>Local ▾</span></div><div class="sample-composer-inner"><span>输入消息…</span><span>＋　 Gemini <em>↑</em></span></div></div>
                 </div>
-                <div class="sample-panel"><div class="sample-tabs">README.md　＋</div><div class="sample-panel-body"><b>README.md</b><i></i><i></i><i></i><span>Review</span><span>Open File</span><span>Terminal</span><span>Browser</span></div></div>
+                <div class="sample-panel"><div class="sample-tabs">README.md　＋</div><div class="sample-panel-body" data-preview-surface="sidebar"><b>README.md</b><i></i><i></i><i></i><span>Review</span><span>Open File</span><span>Terminal</span><span>Browser</span></div></div>
             </div>
             <div class="wallpaper"></div>
         </div>

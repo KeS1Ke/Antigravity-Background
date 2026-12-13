@@ -43,11 +43,14 @@
     const {
         controls,
         surfaceControls,
+        brandingControls,
         normalize,
         wallpaperStyle,
         minScale: appearanceMinScale,
         extractCanvasBorderColor,
+        convertToMonochromeMaskRgba,
     } = window.wallpaperAppearance;
+    const DEFAULT_LOGO_MASK_URL = 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180"><path d="M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z" fill="#fff"/></svg>') + '")';
     const DEFAULT_REPO_URL = 'https://github.com/KeS1Ke/Antigravity-Background';
     const SURFACES = [
         {
@@ -56,7 +59,7 @@
             hasLayered: false,
             hasColors: false,
             innerVar: '--preview-left-sidebar',
-            blurVar: '--preview-left-sidebar-blur',
+            backdropVar: '--preview-left-sidebar-backdrop',
             defaultInner: 'var(--ag-ui-surface)',
         },
         {
@@ -68,7 +71,7 @@
             outerBgVar: '--preview-selected-row-outer-bg',
             outerVar: '--preview-selected-row-outer',
             innerVar: '--preview-selected-row-inner',
-            blurVar: '--preview-selected-row-blur',
+            backdropVar: '--preview-selected-row-backdrop',
             defaultOuter: 'var(--ag-sample-frame)',
             defaultInner: 'var(--ag-sample-raised)',
         },
@@ -78,7 +81,7 @@
             hasLayered: false,
             hasColors: false,
             innerVar: '--preview-sidebar',
-            blurVar: '--preview-sidebar-blur',
+            backdropVar: '--preview-sidebar-backdrop',
             defaultInner: 'var(--ag-ui-page)',
         },
         {
@@ -90,22 +93,16 @@
             outerBgVar: '--preview-composer-outer-bg',
             outerVar: '--preview-outer',
             innerVar: '--preview-inner',
-            blurVar: '--preview-composer-blur',
+            backdropVar: '--preview-composer-backdrop',
             defaultOuter: 'var(--ag-sample-frame)',
             defaultInner: 'var(--ag-sample-raised)',
-        },
-        {
-            prefix: 'bubble',
-            slug: 'bubble',
-            hasLayered: true,
-            hasColors: true,
-            attr: 'bubbleLayered',
-            outerBgVar: '--preview-bubble-outer-bg',
-            outerVar: '--preview-bubble-outer',
-            innerVar: '--preview-bubble-inner',
-            blurVar: '--preview-bubble-blur',
-            defaultOuter: 'var(--ag-sample-frame)',
-            defaultInner: 'var(--ag-sample-raised)',
+            mirrorPreview: {
+                attr: 'bubbleLayered',
+                outerBgVar: '--preview-bubble-outer-bg',
+                outerVar: '--preview-bubble-outer',
+                innerVar: '--preview-bubble-inner',
+                backdropVar: '--preview-bubble-backdrop',
+            },
         },
         {
             prefix: 'overview',
@@ -114,13 +111,19 @@
             hasColors: true,
             outerVar: '--preview-overview-outer',
             innerVar: '--preview-overview-inner',
-            blurVar: '--preview-overview-blur',
+            backdropVar: '--preview-overview-backdrop',
             defaultOuter: 'var(--ag-ui-border)',
             defaultInner: 'var(--ag-ui-card)',
         },
     ];
     const SYNCED_SURFACES = ['composer', 'bubble', 'selectedRow'];
     const SYNCED_SUFFIXES = ['Cover', 'Layered', 'Opacity', 'Blur', 'OuterColor', 'InnerColor'];
+    const MEDIA_FIELDS = [
+        { field: 'image', hashKey: 'imageHash', serverHashKey: 'serverImageHash' },
+        { field: 'appLogoImage', hashKey: 'appLogoHash', serverHashKey: 'serverAppLogoHash' },
+        { field: 'homeLogoImage', hashKey: 'homeLogoHash', serverHashKey: 'serverHomeLogoHash' },
+    ];
+    const WALLPAPER_POSITION_KEYS = new Set(['x', 'y', 'scale']);
 
     // --- Shared Helpers ---
 
@@ -207,13 +210,25 @@
     const modes = [...document.querySelectorAll('[data-mode]')];
     const names = { fill: '填充', stretch: '拉伸', fit: '适应', tile: '平铺' };
     const dragModal = find('#drag-preview-modal');
-    const openDragPreview = find('#open-drag-preview');
+    const openDragPreviewBtns = [...document.querySelectorAll('[data-open-drag-preview]')];
     const closeDragPreview = find('#close-drag-preview');
     const dragPreviewMask = find('#drag-preview-mask');
     const dragPreviewReset = find('#drag-preview-reset');
     const dragPreviewMeta = find('#drag-preview-meta');
-
-    const syncDialogInputs = [...document.querySelectorAll('[data-sync-dialog-surfaces]')];
+    const selectedRowSyncedBar = find('#selected-row-synced-bar');
+    const selectedRowIndependent = find('#selected-row-independent');
+    const selectedRowUnsyncBtn = find('#selected-row-unsync');
+    const selectedRowSyncBackBtn = find('#selected-row-sync-to-composer');
+    const appLogoGlyph = find('#app-logo-preview .branding-glyph');
+    const appLogoInput = find('#app-logo-input');
+    const appLogoRemoveBtn = find('#app-logo-remove');
+    const homeLogoGlyph = find('#home-logo-preview .branding-glyph');
+    const homeLogoInput = find('#home-logo-input');
+    const homeLogoCopyAppBtn = find('#home-logo-copy-app');
+    const homeLogoRemoveBtn = find('#home-logo-remove');
+    const homeLogoHiddenInput = find('#home-logo-hidden');
+    const homeLogoMaskInput = find('#home-logo-mask');
+    const syncDialogInput = find('[data-sync-dialog-surfaces]');
     const surfaceBindings = SURFACES.map(surface => ({
         ...surface,
         layeredEl: surface.hasLayered ? find('#' + surface.slug + '-layered') : null,
@@ -239,6 +254,7 @@
     const previewSheet = new CSSStyleSheet();
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, previewSheet];
     const systemTheme = matchMedia('(prefers-color-scheme: light)');
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     const tabId = crypto.randomUUID();
     const channel = new BroadcastChannel('antigravity-ui-panel-sync');
 
@@ -262,8 +278,14 @@
     let loadedImageEl = null;
     let detectedImageFor = '';
     let detectedImageColor = '';
-    let serverImage;
-    let serverImageHash;
+    const serverMedia = {
+        image: undefined,
+        imageHash: undefined,
+        appLogoImage: undefined,
+        appLogoHash: undefined,
+        homeLogoImage: undefined,
+        homeLogoHash: undefined,
+    };
     let previewTimer;
     let previewInFlight = false;
     let previewQueued = false;
@@ -278,6 +300,15 @@
     let operations = Promise.resolve();
     let lastMetricsKey = '';
     let lastPreviewCss = '';
+    let lastSidebarAlpha = null;
+    let lastAppLogoImage = null;
+    let lastHomeLogoImage = null;
+    let lastHomeLogoMask = null;
+    let lastHomeLogoOpacity = null;
+    let lastDragPreviewTrigger = null;
+    let focusGroupTimer;
+    const surfacePreviewCache = new WeakMap();
+    const stageDimensions = new WeakMap();
     let lastViewportSig = `${window.innerWidth}x${window.innerHeight}@${window.devicePixelRatio}`;
     let resizeSyncTimer;
     let resizeFollowUpTimer;
@@ -306,21 +337,77 @@
         missingDebugPort = runtime.errorCode === 'MISSING_DEVTOOLS_PORT';
     }
 
-    function syncServerImage(result) {
-        serverImage = result.settings.image;
-        serverImageHash = result.imageHash;
+    function recordServerMedia(result) {
+        for (const { field, hashKey } of MEDIA_FIELDS) {
+            if (result.settings && result.settings[field] !== undefined) {
+                serverMedia[field] = result.settings[field];
+            }
+            if (result[hashKey] !== undefined) {
+                serverMedia[hashKey] = result[hashKey];
+                if (result[hashKey] === '') serverMedia[field] = '';
+            }
+        }
         applyRuntimeLayout(result.runtime);
     }
 
-    async function postSettings(path, snapshot) {
-        const canOmitImage = snapshot.image === serverImage && serverImageHash !== undefined;
-        const body = canOmitImage ? { ...snapshot, image: undefined, imageHash: serverImageHash } : snapshot;
-        try {
-            return await request('POST', body, path);
-        } catch (error) {
-            if (!canOmitImage || error.status !== 409 || error.code !== 'IMAGE_CACHE_MISS') throw error;
-            return request('POST', snapshot, path);
+    async function hydrateCompactResponse(result, snapshot, omittedHashes) {
+        if (!result?.settings || typeof result.settings !== 'object') return false;
+        const resolved = { ...result.settings };
+        for (const { field, hashKey } of MEDIA_FIELDS) {
+            if (resolved[field] !== undefined) continue;
+            const returnedHash = result[hashKey];
+            if (returnedHash === '') {
+                resolved[field] = '';
+                continue;
+            }
+            if (returnedHash !== undefined && omittedHashes?.[field] !== undefined && returnedHash === omittedHashes[field]) {
+                resolved[field] = snapshot[field];
+                continue;
+            }
+            if (returnedHash !== undefined && serverMedia[field] !== undefined && returnedHash === serverMedia[hashKey]) {
+                resolved[field] = serverMedia[field];
+                continue;
+            }
+            if (returnedHash && snapshot && typeof snapshot[field] === 'string' && snapshot[field]) {
+                if ((await sha256Hex(snapshot[field])) === returnedHash) {
+                    resolved[field] = snapshot[field];
+                    continue;
+                }
+            }
+            return false;
         }
+        result.settings = resolved;
+        recordServerMedia(result);
+        return true;
+    }
+
+    async function postSettings(path, snapshot) {
+        const body = { ...snapshot, compactResponse: true };
+        const omittedHashes = {};
+        let omittedAny = false;
+        for (const { field, hashKey } of MEDIA_FIELDS) {
+            if (snapshot[field] === serverMedia[field] && serverMedia[hashKey] !== undefined) {
+                body[field] = undefined;
+                body[hashKey] = serverMedia[hashKey];
+                omittedHashes[field] = serverMedia[hashKey];
+                omittedAny = true;
+            }
+        }
+        let result;
+        let usedOmitted = omittedHashes;
+        try {
+            result = await request('POST', body, path);
+        } catch (error) {
+            if (!omittedAny || error.status !== 409 || error.code !== 'IMAGE_CACHE_MISS') throw error;
+            usedOmitted = {};
+            result = await request('POST', { ...snapshot, compactResponse: true }, path);
+        }
+        const hydrated = await hydrateCompactResponse(result, snapshot, usedOmitted);
+        if (!hydrated) {
+            applyRuntimeLayout(result.runtime);
+            return { ...result, compactMismatch: true };
+        }
+        return result;
     }
 
     function enqueue(operation) {
@@ -365,7 +452,10 @@
             submitted = revision;
             const snapshot = { ...settings };
             const result = await postSettings('/api/preview', snapshot);
-            syncServerImage(result);
+            if (result.compactMismatch) {
+                syncQueued = true;
+                return;
+            }
             if (submitted !== revision || saving) return;
             hasDraft = result.hasDraft;
             render();
@@ -393,13 +483,21 @@
     }
 
     function broadcastState() {
-        const canOmitImage = settings.image === serverImage && serverImageHash !== undefined;
+        const payloadSettings = { ...settings };
+        const hashes = {};
+        for (const { field, hashKey, serverHashKey } of MEDIA_FIELDS) {
+            const canOmit = settings[field] === serverMedia[field] && serverMedia[hashKey] !== undefined;
+            if (canOmit) {
+                payloadSettings[field] = undefined;
+                hashes[hashKey] = serverMedia[hashKey];
+            }
+            hashes[serverHashKey] = serverMedia[hashKey];
+        }
         channel.postMessage({
             source: tabId,
-            settings: canOmitImage ? { ...settings, image: undefined } : { ...settings },
-            imageHash: canOmitImage ? serverImageHash : undefined,
+            settings: payloadSettings,
+            ...hashes,
             hasDraft,
-            serverImageHash,
             hostLayout,
             missingDebugPort,
             statusText: status.textContent,
@@ -408,8 +506,8 @@
         });
     }
 
-    function applyIncomingState(msg, resolvedImage) {
-        const nextSettings = normalize({ ...msg.settings, image: resolvedImage });
+    function applyIncomingState(msg, resolvedMedia) {
+        const nextSettings = normalize({ ...msg.settings, ...resolvedMedia });
         clearTimeout(previewTimer);
         previewTimer = undefined;
         previewQueued = false;
@@ -418,12 +516,15 @@
         hostLayout = msg.hostLayout ?? null;
         missingDebugPort = Boolean(msg.missingDebugPort);
         settings = nextSettings;
-        if (msg.serverImageHash === '') {
-            serverImage = '';
-            serverImageHash = '';
-        } else if (msg.serverImageHash === msg.imageHash || msg.settings.image === undefined) {
-            serverImage = resolvedImage;
-            serverImageHash = msg.serverImageHash;
+        for (const { field, hashKey, serverHashKey } of MEDIA_FIELDS) {
+            const incomingServerHash = msg[serverHashKey];
+            if (incomingServerHash === '') {
+                serverMedia[field] = '';
+                serverMedia[hashKey] = '';
+            } else if (incomingServerHash !== undefined && (incomingServerHash === msg[hashKey] || msg.settings[field] === undefined)) {
+                serverMedia[field] = resolvedMedia[field];
+                serverMedia[hashKey] = incomingServerHash;
+            }
         }
         hasDraft = Boolean(msg.hasDraft);
         revision++;
@@ -434,28 +535,33 @@
     async function applyBroadcast(msg) {
         if (!msg.settings || typeof msg.settings !== 'object') throw new Error('Invalid broadcast payload');
         const token = ++syncToken;
-        if (msg.settings.image !== undefined) {
-            applyIncomingState(msg, msg.settings.image);
-            return;
-        }
-        if (msg.imageHash === '') {
-            applyIncomingState(msg, '');
-            return;
-        }
-        if (msg.imageHash !== undefined && msg.imageHash === serverImageHash && serverImage !== undefined) {
-            applyIncomingState(msg, serverImage);
-            return;
-        }
-        if (msg.imageHash && settings.image) {
-            const startRevision = revision;
-            const matched = (await sha256Hex(settings.image)) === msg.imageHash;
-            if (token !== syncToken || revision !== startRevision || isInteractionBusy()) return;
-            if (matched) {
-                applyIncomingState(msg, settings.image);
-                return;
+        const startRevision = revision;
+        const resolvedMedia = {};
+        for (const { field, hashKey } of MEDIA_FIELDS) {
+            if (msg.settings[field] !== undefined) {
+                resolvedMedia[field] = msg.settings[field];
+                continue;
             }
+            if (msg[hashKey] === '') {
+                resolvedMedia[field] = '';
+                continue;
+            }
+            if (msg[hashKey] !== undefined && msg[hashKey] === serverMedia[hashKey] && serverMedia[field] !== undefined) {
+                resolvedMedia[field] = serverMedia[field];
+                continue;
+            }
+            if (msg[hashKey] && settings[field]) {
+                const matched = (await sha256Hex(settings[field])) === msg[hashKey];
+                if (token !== syncToken || revision !== startRevision || isInteractionBusy()) return;
+                if (matched) {
+                    resolvedMedia[field] = settings[field];
+                    continue;
+                }
+            }
+            if (token === syncToken) void syncFromServer();
+            return;
         }
-        if (token === syncToken) void syncFromServer();
+        applyIncomingState(msg, resolvedMedia);
     }
 
     channel.addEventListener('message', event => {
@@ -565,10 +671,11 @@
         return { width, height, titlebarPct, leftPct, rightPct, tabStripPct };
     }
 
-    function dragSpan(stage) {
+    function dragSpan(stage, overrideW, overrideH) {
         const metrics = hostMetrics();
-        const w = stage.clientWidth;
-        const h = stage.clientHeight || (w * metrics.height / metrics.width);
+        const cached = stageDimensions.get(stage);
+        const w = overrideW ?? cached?.w ?? stage.clientWidth;
+        const h = overrideH ?? cached?.h ?? (stage.clientHeight || (w * metrics.height / metrics.width));
         if (!w || !h) return { dx: 0, dy: 0 };
         const s = effectiveScale() / 100;
         let w0 = w;
@@ -602,28 +709,56 @@
         const outerColor = item.hasColors ? settings[item.prefix + 'OuterColor'] : '';
         const innerColor = item.hasColors ? settings[item.prefix + 'InnerColor'] : '';
         const activeLayered = item.hasLayered ? (!settings.enabled || settings[item.prefix + 'Layered']) : false;
+        const blurPx = settings.enabled && cover && blur > 0 && ratio > 0 ? blur * ratio : 0;
+        let frameCache = surfacePreviewCache.get(frame);
+        if (!frameCache) {
+            frameCache = new Map();
+            surfacePreviewCache.set(frame, frameCache);
+        }
+        const sig = `${settings.enabled ? 1 : 0}|${cover ? 1 : 0}|${opacity}|${blurPx}|${outerColor}|${innerColor}|${activeLayered ? 1 : 0}`;
+        if (frameCache.get(item.prefix) === sig) return;
+        frameCache.set(item.prefix, sig);
         const alpha = !settings.enabled ? 100 : (cover ? opacity : 0);
-        if (item.attr) frame.dataset[item.attr] = String(activeLayered);
-        if (item.outerBgVar) {
-            frame.style.setProperty(item.outerBgVar, (!settings.enabled || cover) ? mixColor((settings.enabled && outerColor) || item.defaultOuter, alpha) : 'transparent');
-        }
-        frame.style.setProperty(item.innerVar, (!settings.enabled || cover) ? mixColor((settings.enabled && innerColor) || (item.hasLayered && !activeLayered ? 'var(--ag-ui-page)' : item.defaultInner), alpha) : 'transparent');
-        if (item.outerVar) {
-            frame.style.setProperty(item.outerVar, (!settings.enabled || !cover || !outerColor) ? 'var(--ag-ui-border)' : mixColor(outerColor, alpha));
-        }
-        frame.style.setProperty(item.blurVar, ((settings.enabled && cover ? blur : 0) * ratio) + 'px');
+        const outerBgValue = (!settings.enabled || cover) ? mixColor((settings.enabled && outerColor) || item.defaultOuter, alpha) : 'transparent';
+        const innerValue = (!settings.enabled || cover) ? mixColor((settings.enabled && innerColor) || (item.hasLayered && !activeLayered ? 'var(--ag-ui-page)' : item.defaultInner), alpha) : 'transparent';
+        const outerValue = (!settings.enabled || !cover || !outerColor) ? 'var(--ag-ui-border)' : mixColor(outerColor, alpha);
+        const backdropValue = blurPx > 0 ? 'blur(' + blurPx + 'px)' : 'none';
+        const applyTarget = target => {
+            if (target.attr) frame.dataset[target.attr] = String(activeLayered);
+            if (target.outerBgVar) frame.style.setProperty(target.outerBgVar, outerBgValue);
+            if (target.innerVar) frame.style.setProperty(target.innerVar, innerValue);
+            if (target.outerVar) frame.style.setProperty(target.outerVar, outerValue);
+            if (target.backdropVar) frame.style.setProperty(target.backdropVar, backdropValue);
+        };
+        applyTarget(item);
+        if (item.mirrorPreview) applyTarget(item.mirrorPreview);
     }
 
-    function detectImageEdgeColor(img) {
-        if (!extractCanvasBorderColor || !img.naturalWidth || !img.naturalHeight) return null;
-        const ratio = Math.min(1, 2560 / Math.max(img.naturalWidth, img.naturalHeight));
+    function detectImageEdgeColor(source, srcW = source?.naturalWidth || source?.width, srcH = source?.naturalHeight || source?.height) {
+        if (!extractCanvasBorderColor || !srcW || !srcH) return null;
+        const ratio = Math.min(1, 512 / Math.max(srcW, srcH));
         const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(img.naturalWidth * ratio));
-        canvas.height = Math.max(1, Math.round(img.naturalHeight * ratio));
-        const ctx = canvas.getContext('2d');
+        canvas.width = Math.max(1, Math.round(srcW * ratio));
+        canvas.height = Math.max(1, Math.round(srcH * ratio));
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (!ctx) return null;
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
         return extractCanvasBorderColor(ctx, canvas.width, canvas.height);
+    }
+
+    function canvasToDataUrl(canvas, type, quality) {
+        return new Promise((resolve, reject) => {
+            canvas.toBlob(blob => {
+                if (!blob) {
+                    reject(new Error('图片编码失败。'));
+                    return;
+                }
+                const reader = new FileReader();
+                reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+                reader.onerror = () => reject(reader.error || new Error('图片编码失败。'));
+                reader.readAsDataURL(blob);
+            }, type, quality);
+        });
     }
 
     function ensureTileEdgeColor() {
@@ -653,10 +788,12 @@
         enabledInput.disabled = locked;
         themeSelect.value = settings.theme;
         themeSelect.disabled = locked;
-        for (const checkbox of syncDialogInputs) {
-            checkbox.checked = settings.syncDialogSurfaces;
-            checkbox.disabled = locked;
-        }
+        syncDialogInput.checked = settings.syncDialogSurfaces;
+        syncDialogInput.disabled = locked;
+        selectedRowSyncedBar.hidden = !settings.syncDialogSurfaces;
+        selectedRowIndependent.hidden = settings.syncDialogSurfaces;
+        selectedRowUnsyncBtn.disabled = locked;
+        selectedRowSyncBackBtn.disabled = locked;
         for (const { prefix, layeredEl, coverEl } of surfaceBindings) {
             if (layeredEl) {
                 layeredEl.checked = settings[prefix + 'Layered'];
@@ -671,11 +808,41 @@
             binding.resetEl.disabled = locked || !binding.cover() || !settings[binding.key];
         }
         const sidebarAlpha = !settings.enabled ? 100 : (settings.sidebarCover ? settings.sidebarOpacity : 0);
-        document.documentElement.style.setProperty('--ag-ui-sidebar-alpha', sidebarAlpha + '%');
+        if (sidebarAlpha !== lastSidebarAlpha) {
+            lastSidebarAlpha = sidebarAlpha;
+            document.documentElement.style.setProperty('--ag-ui-sidebar-alpha', sidebarAlpha + '%');
+        }
         imageInput.disabled = actionLocked;
         removeBtn.disabled = actionLocked || !settings.image;
+        appLogoInput.disabled = actionLocked;
+        appLogoRemoveBtn.disabled = actionLocked || !settings.appLogoImage;
+        homeLogoInput.disabled = actionLocked || settings.homeLogoHidden;
+        homeLogoCopyAppBtn.disabled = actionLocked || settings.homeLogoHidden || !settings.appLogoImage || settings.homeLogoImage === settings.appLogoImage;
+        homeLogoRemoveBtn.disabled = actionLocked || !settings.homeLogoImage;
+        homeLogoHiddenInput.checked = settings.homeLogoHidden;
+        homeLogoHiddenInput.disabled = locked;
+        homeLogoMaskInput.checked = settings.homeLogoMask;
+        homeLogoMaskInput.disabled = locked || settings.homeLogoHidden;
+        if (settings.appLogoImage !== lastAppLogoImage) {
+            lastAppLogoImage = settings.appLogoImage;
+            appLogoGlyph.style.setProperty('--logo-mask', settings.appLogoImage ? 'url("' + settings.appLogoImage + '")' : DEFAULT_LOGO_MASK_URL);
+        }
+        if (settings.homeLogoImage !== lastHomeLogoImage) {
+            lastHomeLogoImage = settings.homeLogoImage;
+            homeLogoGlyph.style.setProperty('--logo-mask', settings.homeLogoImage ? 'url("' + settings.homeLogoImage + '")' : DEFAULT_LOGO_MASK_URL);
+        }
+        if (settings.homeLogoMask !== lastHomeLogoMask) {
+            lastHomeLogoMask = settings.homeLogoMask;
+            homeLogoGlyph.dataset.mask = String(settings.homeLogoMask);
+        }
+        const nextHomeOpacity = settings.homeLogoHidden ? '0' : String(settings.homeLogoOpacity / 100);
+        if (nextHomeOpacity !== lastHomeLogoOpacity) {
+            lastHomeLogoOpacity = nextHomeOpacity;
+            homeLogoGlyph.style.opacity = nextHomeOpacity;
+        }
         resetBtn.disabled = locked;
-        openDragPreview.disabled = locked || !settings.enabled || !settings.image;
+        const dragPreviewDisabled = locked || !settings.enabled || !settings.image;
+        for (const btn of openDragPreviewBtns) btn.disabled = dragPreviewDisabled;
         dragPreviewReset.disabled = locked;
         dragPreviewMask.disabled = locked;
         if (!dragModal.hidden && (!settings.enabled || !settings.image)) closeModal();
@@ -759,9 +926,10 @@
                 frame.style.setProperty('--ag-host-left', metrics.leftPct + '%');
                 frame.style.setProperty('--ag-host-right', metrics.rightPct + '%');
                 frame.style.setProperty('--ag-host-tab-strip', metrics.tabStripPct + '%');
+                stageDimensions.delete(frame);
             }
             stageWidths = stages.map(frame => frame.clientWidth);
-            span = !dragModal.hidden ? dragSpan(dragStage) : null;
+            span = !dragModal.hidden ? dragSpan(dragStage, stageWidths[1]) : null;
         }
 
         const rules = [];
@@ -796,7 +964,15 @@
         applyTheme();
     }
 
-    const stageObserver = new ResizeObserver(() => {
+    let onDragStageResize;
+    const stageObserver = new ResizeObserver(entries => {
+        for (const entry of entries) {
+            const w = entry.target.clientWidth;
+            const h = entry.target.clientHeight;
+            if (w > 0 && h > 0) stageDimensions.set(entry.target, { w, h });
+            else stageDimensions.delete(entry.target);
+            if (entry.target === dragStage && onDragStageResize) onDragStageResize();
+        }
         render();
     });
     function ensureStageHydrated(stage) {
@@ -844,10 +1020,10 @@
         const panels = [...document.querySelectorAll('.settings-panel[role="tabpanel"]')];
         const prevBtn = find('.category-nav[data-scroll-dir="-1"]');
         const nextBtn = find('.category-nav[data-scroll-dir="1"]');
-        if (!categoryBar || !tablist || !tabs.length) return { cleanup() {} };
+        if (!categoryBar || !tablist || !tabs.length) return { activate() {}, cleanup() {} };
 
-        const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
         const panelById = new Map(panels.map(panel => [panel.dataset.category, panel]));
+        let onTabChange = null;
         let activeId = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')?.dataset.category || tabs[0].dataset.category;
         let suppressClick = false;
         let drag;
@@ -891,6 +1067,7 @@
             }
             if (focus) targetTab.focus();
             updateScrollState();
+            onTabChange?.(id);
         }
 
         for (const tab of tabs) {
@@ -982,6 +1159,8 @@
         activate(activeId, { scroll: false });
 
         return {
+            activate,
+            setOnChange(cb) { onTabChange = cb; },
             cleanup() {
                 tabObserver?.disconnect();
             },
@@ -989,6 +1168,77 @@
     }
 
     const categoryTabs = initCategoryTabs();
+
+    function initPreviewLinkage() {
+        const groups = [...document.querySelectorAll('.panel-group[data-surface-group]')];
+        const groupBySurface = new Map(groups.map(group => [group.dataset.surfaceGroup, group]));
+        let hoveredGroup = null;
+        let focusedGroup = null;
+        let highlightedGroupEl = null;
+
+        function refreshHighlight() {
+            if (hoveredGroup?.closest('.settings-panel[hidden]')) hoveredGroup = null;
+            if (focusedGroup?.closest('.settings-panel[hidden]')) focusedGroup = null;
+            const surface = (hoveredGroup || focusedGroup)?.dataset.surfaceGroup;
+            if (!surface) {
+                delete previewStage.dataset.highlightSurface;
+                return;
+            }
+            previewStage.dataset.highlightSurface = (surface === 'composer' && settings.syncDialogSurfaces)
+                ? 'composer-synced'
+                : surface;
+        }
+
+        categoryTabs.setOnChange(refreshHighlight);
+
+        for (const group of groups) {
+            group.addEventListener('pointerenter', () => {
+                hoveredGroup = group;
+                refreshHighlight();
+            });
+            group.addEventListener('pointerleave', () => {
+                if (hoveredGroup === group) hoveredGroup = null;
+                refreshHighlight();
+            });
+            group.addEventListener('focusin', () => {
+                focusedGroup = group;
+                refreshHighlight();
+            });
+            group.addEventListener('focusout', event => {
+                if (focusedGroup === group && !group.contains(event.relatedTarget)) {
+                    focusedGroup = null;
+                    refreshHighlight();
+                }
+            });
+        }
+
+        previewStage.addEventListener('click', event => {
+            const hit = event.target instanceof Element ? event.target.closest('[data-preview-surface]') : null;
+            if (!hit || !previewStage.contains(hit)) return;
+            const groupEl = groupBySurface.get(hit.dataset.previewSurface);
+            const category = groupEl?.closest('.settings-panel')?.dataset.category;
+            if (!groupEl || !category) return;
+            categoryTabs.activate(category);
+            groupEl.scrollIntoView({
+                block: 'nearest',
+                behavior: reducedMotion.matches ? 'auto' : 'smooth',
+            });
+            if (highlightedGroupEl && highlightedGroupEl !== groupEl) {
+                highlightedGroupEl.classList.remove('is-focused');
+            }
+            highlightedGroupEl = groupEl;
+            groupEl.classList.add('is-focused');
+            clearTimeout(focusGroupTimer);
+            focusGroupTimer = setTimeout(() => {
+                groupEl.classList.remove('is-focused');
+                if (highlightedGroupEl === groupEl) highlightedGroupEl = null;
+            }, 900);
+        });
+
+        return { refreshHighlight };
+    }
+
+    const previewLinkage = initPreviewLinkage();
 
     // --- Settings Controls ---
 
@@ -1018,6 +1268,9 @@
     function applySurfaceField(prefix, suffix, value) {
         if (settings.syncDialogSurfaces && SYNCED_SURFACES.includes(prefix)) {
             for (const target of SYNCED_SURFACES) settings[target + suffix] = value;
+        } else if (prefix === 'composer') {
+            settings['composer' + suffix] = value;
+            settings['bubble' + suffix] = value;
         } else {
             settings[prefix + suffix] = value;
         }
@@ -1035,7 +1288,7 @@
         addSlider({
             id: key,
             option,
-            container: '#controls',
+            container: WALLPAPER_POSITION_KEYS.has(key) ? '#controls-position' : '#controls-visual',
             getValue: () => key === 'scale' ? effectiveScale() : settings[key],
             onInput: value => {
                 settings[key] = key === 'scale' ? Math.max(minScale(), value) : value;
@@ -1057,6 +1310,16 @@
             });
         }
     }
+    for (const [key, option] of Object.entries(brandingControls)) {
+        addSlider({
+            id: key,
+            option,
+            container: '#branding-controls',
+            getValue: () => settings[key],
+            onInput: value => { settings[key] = value; changed(); },
+            isDisabled: () => settings.homeLogoHidden,
+        });
+    }
     for (const button of modes) {
         button.addEventListener('click', () => {
             settings.mode = button.dataset.mode;
@@ -1068,14 +1331,24 @@
     }
     enabledInput.addEventListener('change', event => { settings.enabled = event.target.checked; changed(); });
     themeSelect.addEventListener('change', event => { settings.theme = event.target.value; changed(); });
-    for (const checkbox of syncDialogInputs) {
-        checkbox.addEventListener('change', event => {
-            const enabled = event.target.checked;
-            settings.syncDialogSurfaces = enabled;
-            if (enabled) syncAllFrom(checkbox.dataset.syncDialogSurfaces);
-            changed();
-        });
-    }
+    syncDialogInput.addEventListener('change', event => {
+        const enabled = event.target.checked;
+        settings.syncDialogSurfaces = enabled;
+        if (enabled) syncAllFrom(syncDialogInput.dataset.syncDialogSurfaces);
+        previewLinkage.refreshHighlight();
+        changed();
+    });
+    selectedRowUnsyncBtn.addEventListener('click', () => {
+        settings.syncDialogSurfaces = false;
+        previewLinkage.refreshHighlight();
+        changed();
+    });
+    selectedRowSyncBackBtn.addEventListener('click', () => {
+        settings.syncDialogSurfaces = true;
+        syncAllFrom('selectedRow');
+        previewLinkage.refreshHighlight();
+        changed();
+    });
     for (const { prefix, layeredEl, coverEl } of surfaceBindings) {
         if (layeredEl) {
             layeredEl.addEventListener('change', event => {
@@ -1113,6 +1386,27 @@
         for (const [key, option] of Object.entries(controls)) settings[key] = option.value;
         changed();
     });
+    homeLogoHiddenInput.addEventListener('change', event => {
+        settings.homeLogoHidden = event.target.checked;
+        changed();
+    });
+    homeLogoMaskInput.addEventListener('change', event => {
+        settings.homeLogoMask = event.target.checked;
+        changed();
+    });
+    appLogoRemoveBtn.addEventListener('click', () => {
+        settings.appLogoImage = '';
+        changed();
+    });
+    homeLogoRemoveBtn.addEventListener('click', () => {
+        settings.homeLogoImage = '';
+        changed();
+    });
+    homeLogoCopyAppBtn.addEventListener('click', () => {
+        if (!settings.appLogoImage) return;
+        settings.homeLogoImage = settings.appLogoImage;
+        changed();
+    });
 
     // --- Modal Coordination & Drag Preview Modal ---
 
@@ -1127,7 +1421,9 @@
         stopStageDrag();
         dragModal.hidden = true;
         syncModalInert();
-        if (restoreFocus && !openDragPreview.disabled) openDragPreview.focus();
+        if (restoreFocus && lastDragPreviewTrigger && !lastDragPreviewTrigger.disabled) {
+            lastDragPreviewTrigger.focus();
+        }
     }
 
     function bindInteractiveStage(stage) {
@@ -1139,17 +1435,31 @@
             delete stage.dataset.dragging;
             if (stage.hasPointerCapture?.(pointerId)) stage.releasePointerCapture?.(pointerId);
         };
+        const refreshDragSpan = () => {
+            if (!drag) return;
+            const cached = stageDimensions.get(stage);
+            drag.stageWidth = cached?.w ?? stage.clientWidth;
+            drag.stageHeight = cached?.h ?? stage.clientHeight;
+            drag.span = dragSpan(stage, drag.stageWidth, drag.stageHeight);
+        };
+        onDragStageResize = refreshDragSpan;
         stage.addEventListener('pointerdown', event => {
             if (event.button !== 0 || !canDragWallpaper()) return;
             event.preventDefault();
             stage.setPointerCapture?.(event.pointerId);
             stage.dataset.dragging = 'true';
+            const stageWidth = stage.clientWidth;
+            const stageHeight = stage.clientHeight;
+            if (stageWidth > 0 && stageHeight > 0) stageDimensions.set(stage, { w: stageWidth, h: stageHeight });
             drag = {
                 pointerId: event.pointerId,
                 startClientX: event.clientX,
                 startClientY: event.clientY,
                 startX: settings.x,
                 startY: settings.y,
+                stageWidth,
+                stageHeight,
+                span: dragSpan(stage, stageWidth, stageHeight),
             };
         });
         stage.addEventListener('pointermove', event => {
@@ -1158,7 +1468,7 @@
                 stopDrag();
                 return;
             }
-            const { dx, dy } = dragSpan(stage);
+            const { dx, dy } = drag.span;
             const deltaX = event.clientX - drag.startClientX;
             const deltaY = event.clientY - drag.startClientY;
             const nextX = Math.abs(dx) > 0.5 ? Math.min(100, Math.max(0, Math.round(drag.startX + (deltaX / dx) * 100))) : drag.startX;
@@ -1186,6 +1496,7 @@
                     drag.startClientY = event.clientY;
                     drag.startX = settings.x;
                     drag.startY = settings.y;
+                    drag.span = dragSpan(stage, drag.stageWidth, drag.stageHeight);
                 }
                 changed();
             }
@@ -1229,15 +1540,19 @@
     }
 
     const stopStageDrag = bindInteractiveStage(dragStage);
-    openDragPreview.addEventListener('click', () => {
+    function openDragPreviewModal(triggerBtn) {
         if (!canOpenDragPreview() || !dragModal.hidden) return;
+        lastDragPreviewTrigger = triggerBtn;
         updateController.close(false);
         ensureStageHydrated(dragStage);
         dragModal.hidden = false;
         syncModalInert();
         render();
         closeDragPreview.focus();
-    });
+    }
+    for (const btn of openDragPreviewBtns) {
+        btn.addEventListener('click', () => openDragPreviewModal(btn));
+    }
     closeDragPreview.addEventListener('click', () => closeModal());
     dragModal.addEventListener('click', event => {
         if (event.target === dragModal) closeModal();
@@ -1671,6 +1986,7 @@
         clearTimeout(previewTimer);
         clearTimeout(resizeSyncTimer);
         clearTimeout(resizeFollowUpTimer);
+        clearTimeout(focusGroupTimer);
         if (dprMedia && onDprChange) dprMedia.removeEventListener('change', onDprChange);
         stageObserver.disconnect();
         categoryTabs.cleanup();
@@ -1679,51 +1995,106 @@
 
     // --- File Upload, Actions & Server Sync ---
 
-    imageInput.addEventListener('change', async () => {
-        const file = imageInput.files[0];
-        if (!file) return;
-        busy = true;
-        render();
-        message('正在读取图片…');
-        let didChange = false;
+    async function decodeImageToCanvas(file, maxSide, { label = '图片', willReadFrequently = false } = {}) {
+        if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+            throw new Error(`请选择 PNG、JPG 或 WebP ${label}。`);
+        }
+        if (file.size > 32 * 1024 * 1024) throw new Error('请选择小于 32 MB 的图片。');
+        let bitmap;
         try {
-            if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new Error('请选择 PNG、JPG 或 WebP 图片。');
-            if (file.size > 32 * 1024 * 1024) throw new Error('请选择小于 32 MB 的图片。');
-            let bitmap;
+            bitmap = await createImageBitmap(file);
+        } catch {
+            throw new Error(`${label}解析失败，文件可能已损坏或格式不受支持。`);
+        }
+        try {
+            const ratio = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
+            canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
+            const readFreq = typeof willReadFrequently === 'function' ? willReadFrequently(canvas) : willReadFrequently;
+            const ctx = canvas.getContext('2d', { willReadFrequently: readFreq });
+            if (!ctx) throw new Error(`浏览器绘图上下文不可用，无法处理${label}。`);
+            ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            return { canvas, ctx, bitmap };
+        } catch (error) {
+            bitmap.close();
+            throw error;
+        }
+    }
+
+    function bindFileUpload(inputEl, { loadingText, errorText, handle }) {
+        inputEl.addEventListener('change', async () => {
+            const file = inputEl.files[0];
+            if (!file) return;
+            busy = true;
+            render();
+            message(loadingText);
+            let didChange = false;
             try {
-                bitmap = await createImageBitmap(file);
-            } catch {
-                throw new Error('图片解析失败，文件可能已损坏或格式不受支持。');
+                await handle(file);
+                busy = false;
+                message('');
+                didChange = true;
+                changed();
+            } catch (error) {
+                message(error.message || errorText, true);
+            } finally {
+                busy = false;
+                inputEl.value = '';
+                if (!didChange) render();
             }
+        });
+    }
+
+    bindFileUpload(imageInput, {
+        loadingText: '正在读取图片…',
+        errorText: '读取图片失败，请重试。',
+        async handle(file) {
+            const { canvas, ctx, bitmap } = await decodeImageToCanvas(file, 2560, {
+                label: '图片',
+                willReadFrequently: c => c.width <= 512 && c.height <= 512,
+            });
             try {
-                const ratio = Math.min(1, 2560 / Math.max(bitmap.width, bitmap.height));
-                const canvas = document.createElement('canvas');
-                canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
-                canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
-                const ctx = canvas.getContext('2d');
-                if (!ctx) throw new Error('浏览器绘图上下文不可用，无法处理图片。');
-                ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-                const imageColor = extractCanvasBorderColor ? extractCanvasBorderColor(ctx, canvas.width, canvas.height) : '';
-                const nextImage = canvas.toDataURL('image/webp', .94);
+                const imageColor = (canvas.width <= 512 && canvas.height <= 512)
+                    ? (extractCanvasBorderColor ? extractCanvasBorderColor(ctx, canvas.width, canvas.height) : '')
+                    : (detectImageEdgeColor(bitmap, bitmap.width, bitmap.height) || '');
+                const nextImage = await canvasToDataUrl(canvas, 'image/webp', .94);
                 settings = normalize({
                     ...settings, image: nextImage, imageColor,
                     imageWidth: canvas.width, imageHeight: canvas.height, enabled: true,
                 });
                 detectedImageFor = settings.image;
                 detectedImageColor = imageColor;
-            } finally { bitmap.close(); }
-            busy = false;
-            message('');
-            didChange = true;
-            changed();
-        } catch (error) {
-            message(error.message || '读取图片失败，请重试。', true);
-        } finally {
-            busy = false;
-            imageInput.value = '';
-            if (!didChange) render();
-        }
+            } finally {
+                bitmap.close();
+            }
+        },
     });
+
+    for (const [inputEl, targetKey, maxSide] of [
+        [appLogoInput, 'appLogoImage', 128],
+        [homeLogoInput, 'homeLogoImage', 512],
+    ]) {
+        bindFileUpload(inputEl, {
+            loadingText: '正在转换单色图标…',
+            errorText: '读取图标失败，请重试。',
+            async handle(file) {
+                const { canvas, ctx, bitmap } = await decodeImageToCanvas(file, maxSide, {
+                    label: '图标',
+                    willReadFrequently: true,
+                });
+                try {
+                    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    convertToMonochromeMaskRgba(imgData.data, canvas.width, canvas.height);
+                    ctx.putImageData(imgData, 0, 0);
+                    const nextIcon = await canvasToDataUrl(canvas, 'image/webp', 0.92);
+                    settings = normalize({ ...settings, [targetKey]: nextIcon, enabled: true });
+                } finally {
+                    bitmap.close();
+                }
+            },
+        });
+    }
 
     retryLoad.addEventListener('click', () => {
         if (ready || syncInFlight) return;
@@ -1771,10 +2142,8 @@
         try {
             const result = await enqueue(() => request('POST', {}, '/api/preview/discard'));
             settings = normalize(result.settings);
-            serverImage = settings.image;
-            serverImageHash = result.imageHash;
+            recordServerMedia(result);
             hasDraft = result.hasDraft;
-            applyRuntimeLayout(result.runtime);
             revision++;
             message('已还原已保存设置。' + (result.runtime.error ? ' 背景连接提示：' + result.runtime.error : ''), false, Boolean(result.runtime.error));
             synced = true;
@@ -1804,14 +2173,17 @@
         try {
             const result = await enqueue(() => postSettings('/api/settings', snapshot));
             saving = false;
-            syncServerImage(result);
-            if (submitted === revision) {
-                settings = normalize(result.settings);
-                hasDraft = result.hasDraft;
+            if (result.compactMismatch) {
+                syncQueued = true;
+            } else {
+                if (submitted === revision) {
+                    settings = normalize(result.settings);
+                    hasDraft = result.hasDraft;
+                }
+                synced = true;
             }
             const hint = submitted === revision ? '已保存。' : '已保存，当前还有新的调整。';
             message(hint + (result.runtime.error ? ' 背景连接提示：' + result.runtime.error : ' 背景已应用。'), false, Boolean(result.runtime.error));
-            synced = true;
             if (submitted !== revision) previewQueued = true;
         } catch (error) {
             message(error.message, true);
@@ -1854,12 +2226,10 @@
                 }
                 return;
             }
-            applyRuntimeLayout(result.runtime);
-            const stateChanged = initial || !sameValues(settings, nextSettings) || hasDraft !== nextHasDraft ||
-                serverImageHash !== result.imageHash;
+            const mediaHashChanged = MEDIA_FIELDS.some(({ hashKey }) => serverMedia[hashKey] !== result[hashKey]);
+            const stateChanged = initial || !sameValues(settings, nextSettings) || hasDraft !== nextHasDraft || mediaHashChanged;
             settings = nextSettings;
-            serverImage = settings.image;
-            serverImageHash = result.imageHash;
+            recordServerMedia(result);
             hasDraft = nextHasDraft;
             ready = true;
             initFailed = false;

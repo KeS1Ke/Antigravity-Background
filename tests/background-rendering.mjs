@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Connection, WallpaperRuntime, validIframeTarget } from '../sidecars/panel/runtime.mjs';
-import { installWallpaper, installPluginPanelSurface, RENDERER_REVISION, computePluginSurfaceMetrics, computeBrowserHoleClipPath, computeShadowOverlayRects } from '../sidecars/panel/renderer.mjs';
+import { installWallpaper, installPluginPanelSurface, RENDERER_REVISION, computePluginSurfaceMetrics, computeBrowserHoleClipPath, computeShadowOverlayRects, buildBrandingCss } from '../sidecars/panel/renderer.mjs';
 import { SettingsStore } from '../sidecars/panel/store.mjs';
 import appearance from '../plugin/appearance.cjs';
 import persistence from '../plugin/persistence.cjs';
@@ -125,7 +125,7 @@ assert.deepEqual(
     (() => {
         const s = appearance.normalize({
             syncDialogSurfaces: false,
-            composerOuterColor: '#111111', composerInnerColor: '#222222', composerOpacity: 40, composerBlur: 4,
+            composerCover: true, composerLayered: true, composerOuterColor: '#111111', composerInnerColor: '#222222', composerOpacity: 40, composerBlur: 4,
             bubbleCover: false, bubbleLayered: false, bubbleOuterColor: '#333333', bubbleInnerColor: '#444444', bubbleOpacity: 50, bubbleBlur: 8,
             selectedRowCover: true, selectedRowLayered: false, selectedRowOuterColor: '#555555', selectedRowInnerColor: '#666666', selectedRowOpacity: 60, selectedRowBlur: 12,
         });
@@ -139,7 +139,7 @@ assert.deepEqual(
     [
         false,
         true, true, 40, 4, '#111111', '#222222',
-        false, false, 50, 8, '#333333', '#444444',
+        true, true, 40, 4, '#111111', '#222222',
         true, false, 60, 12, '#555555', '#666666',
     ]
 );
@@ -147,6 +147,83 @@ assert.throws(() => appearance.normalize({ syncDialogSurfaces: true, bubbleOuter
 assert.throws(() => appearance.normalize({ syncDialogSurfaces: true, selectedRowInnerColor: '#12' }), /颜色/);
 assert.throws(() => appearance.normalize({ overviewOuterColor: 'blue' }), /颜色/);
 assert.throws(() => appearance.normalize({ overviewInnerColor: '#123' }), /颜色/);
+
+// Monochrome custom brand icon config, conversion & CSS helper checks
+{
+    const defaults = appearance.normalize();
+    assert.equal(defaults.appLogoImage, '');
+    assert.equal(defaults.homeLogoImage, '');
+    assert.equal(defaults.homeLogoHidden, false);
+    assert.equal(defaults.homeLogoSize, 112);
+    assert.equal(defaults.homeLogoOpacity, 20);
+    assert.equal(defaults.homeLogoMask, true);
+
+    const iconData = 'data:image/png;base64,' + bitmap;
+    const custom = appearance.normalize({
+        appLogoImage: iconData,
+        homeLogoImage: iconData,
+        homeLogoHidden: true,
+        homeLogoSize: 999,
+        homeLogoOpacity: 1,
+        homeLogoMask: false,
+    });
+    assert.deepEqual(appearance.brandingConfig(custom), {
+        appLogoImage: iconData,
+        homeLogoImage: iconData,
+        homeLogoHidden: true,
+        homeLogoSize: 240,
+        homeLogoOpacity: 5,
+        homeLogoMask: false,
+    });
+    assert.throws(() => appearance.normalize({ appLogoImage: 'https://example.com/a.png' }), /左上角自定义图标/);
+    assert.throws(() => appearance.normalize({ homeLogoImage: 'javascript:alert(1)' }), /欢迎页自定义图标/);
+
+    // Black background + white icon (like JPEG with slight dark noise) -> clean alpha mask
+    const darkBgPixels = new Uint8ClampedArray([
+        8, 8, 8, 255,       10, 10, 10, 255,   6, 6, 6, 255,
+        12, 12, 12, 255,    245, 245, 245, 255, 10, 10, 10, 255,
+        5, 5, 5, 255,       128, 128, 128, 255, 7, 7, 7, 255,
+    ]);
+    appearance.convertToMonochromeMaskRgba(darkBgPixels, 3, 3);
+    assert.equal(darkBgPixels[3], 0, 'dark JPEG noise background must become transparent');
+    assert.deepEqual([...darkBgPixels.subarray(4 * 4, 4 * 4 + 4)], [255, 255, 255, 255], 'white foreground must stay opaque white');
+    assert.ok(darkBgPixels[7 * 4 + 3] > 90 && darkBgPixels[7 * 4 + 3] < 165, 'mid-gray anti-aliased edge must map to smooth alpha');
+
+    // White background + black icon -> inverted clean alpha mask
+    const lightBgPixels = new Uint8ClampedArray([
+        250, 250, 250, 255, 252, 252, 252, 255, 248, 248, 248, 255,
+        250, 250, 250, 255, 10, 10, 10, 255,    250, 250, 250, 255,
+        250, 250, 250, 255, 250, 250, 250, 255, 250, 250, 250, 255,
+    ]);
+    appearance.convertToMonochromeMaskRgba(lightBgPixels, 3, 3);
+    assert.equal(lightBgPixels[3], 0, 'white background must become transparent');
+    assert.deepEqual([...lightBgPixels.subarray(4 * 4, 4 * 4 + 4)], [255, 255, 255, 255], 'black foreground must become opaque white');
+
+    // Pre-transparent icon preserves alpha and normalizes RGB to white
+    const alphaPixels = new Uint8ClampedArray([
+        0, 0, 0, 0,
+        20, 180, 90, 200,
+    ]);
+    appearance.convertToMonochromeMaskRgba(alphaPixels, 2, 1);
+    assert.equal(alphaPixels[3], 0);
+    assert.deepEqual([...alphaPixels.subarray(4, 8)], [255, 255, 255, 200]);
+
+    // buildBrandingCss checks
+    assert.equal(buildBrandingCss({}), '', 'default branding produces no override CSS');
+    const maskedCss = buildBrandingCss({ hasAppLogo: true, hasHomeLogo: true, homeLogoSize: 128, homeLogoOpacity: 20, homeLogoMask: true });
+    assert.match(maskedCss, /\[data-testid="app-logo-menu-trigger"\] > svg\[viewBox="0 0 180 180"\]/);
+    assert.match(maskedCss, /background-color:currentColor !important/);
+    assert.match(maskedCss, /mask-image:var\(--ag-ui-home-logo\),linear-gradient\(rgb\(0,0,0\) 35%,transparent 100%\) !important/);
+    assert.match(maskedCss, /mask-composite:intersect !important/);
+    assert.match(maskedCss, /width:128px !important;height:128px !important/);
+
+    const flatCss = buildBrandingCss({ hasHomeLogo: true, homeLogoMask: false, homeLogoOpacity: 85 });
+    assert.match(flatCss, /mask-image:var\(--ag-ui-home-logo\) !important/);
+    assert.match(flatCss, /opacity:0\.85 !important/);
+
+    const hiddenCss = buildBrandingCss({ homeLogoHidden: true, hasHomeLogo: true });
+    assert.match(hiddenCss, /\[data-testid="home-greeting"\] \.home-greeting-mark \{ display:none !important; \}/);
+}
 
 // Verify renderer __inspectHelpers is synchronous (zero top-level await in renderer.mjs)
 {
@@ -462,7 +539,9 @@ try {
     assert.notEqual(await panel('getComputedStyle(document.querySelector("footer")).backgroundColor'), 'rgba(0, 0, 0, 0)');
     const beforePreview = await readFile(join(data, 'settings.json'), 'utf8');
 
-    // Q1: Direct 409 IMAGE_CACHE_MISS check + incremental preview omitting image + 409 frontend retry
+    // Q1 + P0-1: Direct 409 IMAGE_CACHE_MISS (image + appLogo + homeLogo), compactResponse omission, and frontend 409 retry
+    const iconData = 'data:image/png;base64,' + bitmap;
+    const expectedIconHash = createHash('sha256').update(iconData).digest('hex');
     const missResponse = await fetch('http://127.0.0.1:' + webPort + '/api/preview', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-sidecar-token': 'test' },
@@ -471,15 +550,69 @@ try {
     assert.equal(missResponse.status, 409);
     assert.equal((await missResponse.json()).code, 'IMAGE_CACHE_MISS');
 
-    await panel("(()=>{const t=window.sidecar||window;window.__origFetch=t.fetch.bind(t);window.__previewLogs=[];window.__tamperNextMiss=false;t.fetch=async(path,options)=>{if(path==='/api/preview'&&options?.body){const parsed=JSON.parse(options.body);window.__previewLogs.push({hasImage:'image' in parsed,image:parsed.image,imageHash:parsed.imageHash,opacity:parsed.opacity});if(window.__tamperNextMiss&&!('image' in parsed)){window.__tamperNextMiss=false;options={...options,body:JSON.stringify({...parsed,imageHash:'0'.repeat(64)})};}}return window.__origFetch(path,options);};})()");
+    const seedIconsRes = await fetch('http://127.0.0.1:' + webPort + '/api/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-sidecar-token': 'test' },
+        body: JSON.stringify({ ...settings, appLogoImage: iconData, homeLogoImage: iconData, compactResponse: true }),
+    });
+    assert.equal(seedIconsRes.status, 200);
+    const seedIconsJson = await seedIconsRes.json();
+    assert.equal(seedIconsJson.imageHash, expectedImageHash);
+    assert.equal(seedIconsJson.appLogoHash, expectedIconHash);
+    assert.equal(seedIconsJson.homeLogoHash, expectedIconHash);
+    assert.equal(seedIconsJson.settings.appLogoImage, iconData);
+
+    const compactRes = await fetch('http://127.0.0.1:' + webPort + '/api/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-sidecar-token': 'test' },
+        body: JSON.stringify({
+            ...settings,
+            opacity: 51,
+            image: undefined,
+            imageHash: expectedImageHash,
+            appLogoImage: undefined,
+            appLogoHash: expectedIconHash,
+            homeLogoImage: undefined,
+            homeLogoHash: expectedIconHash,
+            compactResponse: true,
+        }),
+    });
+    assert.equal(compactRes.status, 200);
+    const compactJson = await compactRes.json();
+    assert.equal(compactJson.imageHash, expectedImageHash);
+    assert.equal(compactJson.appLogoHash, expectedIconHash);
+    assert.equal(compactJson.homeLogoHash, expectedIconHash);
+    assert.equal('image' in compactJson.settings, false, 'compactResponse must omit confirmed image');
+    assert.equal('appLogoImage' in compactJson.settings, false, 'compactResponse must omit confirmed appLogoImage');
+    assert.equal('homeLogoImage' in compactJson.settings, false, 'compactResponse must omit confirmed homeLogoImage');
+
+    for (const [field, hashField] of [['appLogoImage', 'appLogoHash'], ['homeLogoImage', 'homeLogoHash']]) {
+        const iconMiss = await fetch('http://127.0.0.1:' + webPort + '/api/preview', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-sidecar-token': 'test' },
+            body: JSON.stringify({ ...settings, [field]: undefined, [hashField]: '0'.repeat(64), compactResponse: true }),
+        });
+        assert.equal(iconMiss.status, 409, `${hashField} cache miss must return 409`);
+        assert.equal((await iconMiss.json()).code, 'IMAGE_CACHE_MISS');
+    }
+
+    // Reload panel so it caches seeded appLogoImage/homeLogoImage, verify compactResponse + icon 409 frontend retry, then discard
+    await panelClient.command('Page.reload');
+    await waitReady('Reload with seeded icons did not initialize');
+    await panel("(()=>{const t=window.sidecar||window;window.__origFetch=t.fetch.bind(t);window.__previewLogs=[];window.__tamperField='';t.fetch=async(path,options)=>{if(path==='/api/preview'&&options?.body){const parsed=JSON.parse(options.body);window.__previewLogs.push({compactResponse:parsed.compactResponse,hasImage:'image' in parsed,hasAppLogo:'appLogoImage' in parsed,hasHomeLogo:'homeLogoImage' in parsed,image:parsed.image,appLogoImage:parsed.appLogoImage,imageHash:parsed.imageHash,appLogoHash:parsed.appLogoHash,homeLogoHash:parsed.homeLogoHash,opacity:parsed.opacity});if(window.__tamperField==='image'&&!('image' in parsed)){window.__tamperField='';options={...options,body:JSON.stringify({...parsed,imageHash:'0'.repeat(64)})};}else if(window.__tamperField==='appLogo'&&!('appLogoImage' in parsed)){window.__tamperField='';options={...options,body:JSON.stringify({...parsed,appLogoHash:'0'.repeat(64)})};}}return window.__origFetch(path,options);};})()");
     await panel("(()=>{const i=document.querySelector('#wallpaper-opacity');i.value=55;i.dispatchEvent(new Event('input'));})()");
     await until(() => panel("window.__previewLogs.length>=1&&document.querySelector('#status').textContent.includes('实时预览 · 未保存')"), 'Incremental preview did not apply');
     const firstLog = await panel('window.__previewLogs[0]');
+    assert.equal(firstLog.compactResponse, true, 'Frontend preview must opt into compactResponse');
     assert.equal(firstLog.hasImage, false, 'Incremental preview must omit image when unchanged');
+    assert.equal(firstLog.hasAppLogo, false, 'Incremental preview must omit appLogoImage when unchanged');
+    assert.equal(firstLog.hasHomeLogo, false, 'Incremental preview must omit homeLogoImage when unchanged');
     assert.equal(firstLog.imageHash, expectedImageHash);
+    assert.equal(firstLog.appLogoHash, expectedIconHash);
+    assert.equal(firstLog.homeLogoHash, expectedIconHash);
     assert.equal(await evaluate("getComputedStyle(window.testRoots.get(document.querySelector('#antigravity-ui-background')).querySelector('.image')).opacity"), '0.55');
 
-    await panel("(()=>{window.__previewLogs=[];window.__tamperNextMiss=true;const i=document.querySelector('#wallpaper-opacity');i.value=63;i.dispatchEvent(new Event('input'));})()");
+    await panel("(()=>{window.__previewLogs=[];window.__tamperField='image';const i=document.querySelector('#wallpaper-opacity');i.value=63;i.dispatchEvent(new Event('input'));})()");
     await until(() => panel("window.__previewLogs.length>=2&&document.querySelector('#status').textContent.includes('实时预览 · 未保存')"), '409 retry preview did not apply');
     const retryLogs = await panel('window.__previewLogs');
     assert.equal(retryLogs[0].hasImage, false);
@@ -487,6 +620,14 @@ try {
     assert.equal(retryLogs[1].hasImage, true, '409 IMAGE_CACHE_MISS must trigger automatic full-image retry');
     assert.equal(retryLogs[1].image, settings.image);
     assert.equal(await evaluate("getComputedStyle(window.testRoots.get(document.querySelector('#antigravity-ui-background')).querySelector('.image')).opacity"), '0.63');
+
+    await panel("(()=>{window.__previewLogs=[];window.__tamperField='appLogo';const i=document.querySelector('#wallpaper-opacity');i.value=59;i.dispatchEvent(new Event('input'));})()");
+    await until(() => panel("window.__previewLogs.length>=2&&document.querySelector('#status').textContent.includes('实时预览 · 未保存')"), 'Icon 409 retry preview did not apply');
+    const iconRetryLogs = await panel('window.__previewLogs');
+    assert.equal(iconRetryLogs[0].hasAppLogo, false);
+    assert.equal(iconRetryLogs[1].hasAppLogo, true, 'Icon 409 IMAGE_CACHE_MISS must trigger automatic full-icon retry');
+    assert.equal(iconRetryLogs[1].appLogoImage, iconData);
+
     await panel("(()=>{const t=window.sidecar||window;t.fetch=window.__origFetch;delete window.__origFetch;})()");
     await panel("document.querySelector('#discard').click()");
     await waitDiscard();
@@ -529,8 +670,8 @@ try {
     assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-testid=\"overview-panel-host-overlay\"]')).zIndex"), '50');
     assert.equal(await panel("document.querySelector('#preview').style.getPropertyValue('--preview-outer').trim()"), 'var(--ag-ui-border)');
     assert.equal(await panel("document.querySelector('#preview').style.getPropertyValue('--preview-overview-outer').trim()"), 'var(--ag-ui-border)');
-    assert.equal(await panel("document.querySelector('#preview').style.getPropertyValue('--preview-composer-blur').trim()"), '0px');
-    assert.equal(await panel("document.querySelector('#preview').style.getPropertyValue('--preview-overview-blur').trim()"), '0px');
+    assert.equal(await panel("document.querySelector('#preview').style.getPropertyValue('--preview-composer-backdrop').trim()"), 'none');
+    assert.equal(await panel("document.querySelector('#preview').style.getPropertyValue('--preview-overview-backdrop').trim()"), 'none');
     await delay(1800);
     assert.equal(await evaluate("Boolean(document.querySelector('#antigravity-ui-background'))"), false, 'Standby heartbeat must not undo disabled preview');
     assert.deepEqual((await surfaceState()).composerRgb, [255, 255, 255]);
@@ -602,18 +743,60 @@ try {
     await panel("document.querySelector('#discard').click()");
     await waitDiscard();
 
-    // Category tabs, color save, default outer border save, independent controls save, delayed preview/save, invalid 400
+    // 4 top-level category tabs, preview bidirectional linkage, color save, default outer border save, independent controls save, delayed preview/save, invalid 400
     assert.equal(await panel("document.querySelectorAll('input[type=range]').length"), 19);
-    assert.equal(await panel("document.querySelectorAll('.category-tab[role=tab]').length"), 9);
+    assert.equal(await panel("document.querySelectorAll('.category-tab[role=tab]').length"), 4);
+    assert.deepEqual(
+        await panel("[...document.querySelectorAll('.category-tab[role=tab]')].map(t=>[t.id,t.textContent.trim()])"),
+        [
+            ['tab-wallpaper', '壁纸'],
+            ['tab-sidebars', '侧栏'],
+            ['tab-surfaces', '会话浮层'],
+            ['tab-personalize', '个性化'],
+        ]
+    );
+    assert.equal(await panel("document.querySelector('#tab-bubble')"), null);
     assert.equal(await panel("document.querySelectorAll('.settings-panel[role=tabpanel]:not([hidden])').length"), 1);
-    assert.equal(await panel("document.querySelector('#panel-composer').hidden"), true);
-    await panel("document.querySelector('#tab-composer').click()");
-    assert.equal(await panel("document.querySelector('#panel-composer').hidden"), false);
-    assert.equal(await panel("document.querySelector('#tab-composer').getAttribute('aria-selected')"), 'true');
-    await panel("document.querySelector('#tab-sidebar').click()");
-    assert.equal(await panel("document.querySelector('#panel-sidebar').hidden"), false);
-    assert.equal(await panel("document.querySelector('#panel-composer').hidden"), true);
-    await panel("(()=>{document.querySelector('#tab-composer').click();for(const [id,color] of [['composerOuterColor','#2468ac'],['composerInnerColor','#13579b']]){const input=document.getElementById(id);input.value=color;input.dispatchEvent(new Event('input'));}document.querySelector('#save').click();})()");
+    assert.equal(await panel("document.querySelector('#preview').style.getPropertyValue('--preview-composer-backdrop').trim()"), 'none', 'blur === 0 must output backdrop-filter: none in preview');
+
+    await panel("document.querySelector('#tab-personalize').click()");
+    assert.equal(await panel("document.querySelector('#panel-personalize').hidden"), false);
+    assert.equal(await panel("document.querySelector('#wallpaper-homeLogoSize').disabled"), false);
+    await panel("document.querySelector('#home-logo-hidden').click()");
+    assert.equal(await panel("document.querySelector('#wallpaper-homeLogoSize').disabled"), true);
+    assert.equal(await panel("document.querySelector('#wallpaper-homeLogoOpacity').disabled"), true);
+    assert.equal(await panel("document.querySelector('#home-logo-mask').disabled"), true);
+    await panel("document.querySelector('#discard').click()");
+    await waitDiscard();
+    assert.equal(await panel("document.querySelector('#home-logo-hidden').checked"), false);
+    assert.equal(await panel("document.querySelector('#panel-surfaces').hidden"), true);
+    await panel("document.querySelector('#tab-surfaces').click()");
+    assert.equal(await panel("document.querySelector('#panel-surfaces').hidden"), false);
+    assert.equal(await panel("document.querySelector('#tab-surfaces').getAttribute('aria-selected')"), 'true');
+    assert.equal(await panel("document.querySelector('#selected-row-synced-bar').hidden"), false, 'Synced selected-row bar must be visible by default');
+    assert.equal(await panel("document.querySelector('#selected-row-independent').hidden"), true, 'Independent selected-row controls must collapse while synced');
+
+    // Bidirectional preview linkage: hover/focus group highlights preview; click preview region jumps to category & focuses group
+    await panel("document.querySelector('#group-composer').dispatchEvent(new PointerEvent('pointerenter', { bubbles: false }))");
+    assert.equal(await panel("document.querySelector('#preview').dataset.highlightSurface"), 'composer-synced');
+    await panel("document.querySelector('#group-composer').dispatchEvent(new PointerEvent('pointerleave', { bubbles: false }))");
+    assert.equal(await panel("document.querySelector('#preview').dataset.highlightSurface"), undefined);
+    await panel("document.querySelector('#group-overview').dispatchEvent(new PointerEvent('pointerenter', { bubbles: false }))");
+    assert.equal(await panel("document.querySelector('#preview').dataset.highlightSurface"), 'overview');
+    await panel("document.querySelector('#tab-sidebars').click()");
+    assert.equal(await panel("document.querySelector('#panel-sidebars').hidden"), false);
+    assert.equal(await panel("document.querySelector('#panel-surfaces').hidden"), true);
+    assert.equal(await panel("document.querySelector('#preview').dataset.highlightSurface"), undefined, 'Tab switch must clear stale preview highlight');
+    await panel("document.querySelector('#preview [data-preview-surface=\"overview\"]').click()");
+    assert.equal(await panel("document.querySelector('#tab-surfaces').getAttribute('aria-selected')"), 'true');
+    assert.equal(await panel("document.querySelector('#panel-surfaces').hidden"), false);
+    assert.equal(await panel("document.querySelector('#group-overview').classList.contains('is-focused')"), true);
+    await panel("document.querySelector('#preview [data-preview-surface=\"sidebar\"]').click()");
+    assert.equal(await panel("document.querySelector('#tab-sidebars').getAttribute('aria-selected')"), 'true');
+    assert.equal(await panel("document.querySelector('#panel-sidebars').hidden"), false);
+    assert.equal(await panel("document.querySelector('#group-sidebar').classList.contains('is-focused')"), true);
+
+    await panel("(()=>{document.querySelector('#tab-surfaces').click();for(const [id,color] of [['composerOuterColor','#2468ac'],['composerInnerColor','#13579b']]){const input=document.getElementById(id);input.value=color;input.dispatchEvent(new Event('input'));}document.querySelector('#save').click();})()");
     await until(() => panel("document.querySelector('#status').textContent.includes('已保存')"), 'Colors did not save');
     await panelClient.command('Page.reload');
     await waitReady('Colors did not reload');
@@ -699,8 +882,14 @@ try {
         'Wheel/drag on inline #preview must not alter x, y, or scale'
     );
 
-    await panel("document.querySelector('#tab-adjust').click()");
-    assert.equal(await panel("document.querySelector('#panel-adjust').hidden"), false);
+    await panel("document.querySelector('#tab-wallpaper').click()");
+    assert.equal(await panel("document.querySelector('#panel-wallpaper').hidden"), false);
+    assert.equal(await panel("document.querySelector('#quick-drag-preview').disabled"), false);
+    await panel("document.querySelector('#quick-drag-preview').click()");
+    await until(() => panel("!document.querySelector('#drag-preview-modal').hidden&&document.querySelector('#drag-preview-stage').clientWidth>0"), 'Quick drag preview button did not open modal');
+    await panel("document.querySelector('#close-drag-preview').click()");
+    assert.equal(await panel("document.querySelector('#drag-preview-modal').hidden"), true);
+    assert.equal(await panel('document.activeElement.id'), 'quick-drag-preview');
     await panel("document.querySelector('#open-drag-preview').click()");
     await until(() => panel("!document.querySelector('#drag-preview-modal').hidden&&document.querySelector('#drag-preview-stage').clientWidth>0"), 'Drag preview modal did not open');
     assert.equal(await panel('document.activeElement.id'), 'close-drag-preview');
@@ -994,7 +1183,7 @@ try {
     assert.equal(embeddedState.footerBg, 'rgba(0, 0, 0, 0)', 'Embedded footer must be transparent');
     assert.equal(embeddedState.overflow, false, '320px embedded footer with discard button must not overflow horizontally');
     assert.equal(await iframe("document.querySelectorAll('.settings-panel:not([hidden])').length"), 1, 'First category starts active');
-    assert.equal(await iframe("document.querySelector('.category-tab[aria-selected=true]')?.dataset.category"), 'layout', 'Layout category starts selected');
+    assert.equal(await iframe("document.querySelector('.category-tab[aria-selected=true]')?.dataset.category"), 'wallpaper', 'Wallpaper category starts selected');
     for (const width of [320, 1152]) {
         await evalOn(embedClient, `document.querySelector('#panel-frame').style.width='${width}px'`, 'Resize embedded sidebar');
         await until(() => iframe(`innerWidth === ${width}`), 'Embedded sidebar did not resize');
@@ -1009,13 +1198,14 @@ try {
             const listBounds = list.getBoundingClientRect();
             const barBounds = bar.getBoundingClientRect();
             const panelsBounds = panelsWrap.getBoundingClientRect();
-            const positioned = innerWidth === 320 ? panelBounds.bottom <= listBounds.top :
-                panelBounds.right <= listBounds.left && panelBounds.top === listBounds.top &&
-                panelBounds.width > listBounds.width * 1.7;
-            const stackedControls = barBounds.bottom <= panelsBounds.top + 1 && tablist.scrollWidth > tablist.clientWidth;
-            tablist.scrollLeft = 0;
-            bar.dispatchEvent(new WheelEvent('wheel', { deltaY: 80, bubbles: true, cancelable: true }));
-            const wheelScrolled = tablist.scrollLeft > 0;
+            const positioned = panelBounds.bottom <= listBounds.top + 1;
+            const stackedControls = barBounds.bottom <= panelsBounds.top + 1;
+            let wheelScrolled = true;
+            if (tablist.scrollWidth > tablist.clientWidth + 1) {
+                tablist.scrollLeft = 0;
+                bar.dispatchEvent(new WheelEvent('wheel', { deltaY: 80, bubbles: true, cancelable: true }));
+                wheelScrolled = tablist.scrollLeft > 0;
+            }
             const tabs = [...tablist.querySelectorAll('.category-tab[role="tab"]')];
             const panels = [...panelsWrap.querySelectorAll('.settings-panel[role="tabpanel"]')];
             return tabs.map(tab => {
@@ -1034,9 +1224,9 @@ try {
                     initial.bottom <= innerHeight && positioned && stackedControls && wheelScrolled;
             });
         })()`);
-        assert.equal(categoryChecks.length, 9);
-        assert(categoryChecks.every(Boolean), `${width}px: horizontal category bar must switch panels cleanly and fit the sidebar`);
-        await iframe("document.querySelector('#tab-layout').click()");
+        assert.equal(categoryChecks.length, 4);
+        assert(categoryChecks.every(Boolean), `${width}px: stacked top-preview layout and 4-category bar must switch panels cleanly and fit the sidebar`);
+        await iframe("document.querySelector('#tab-wallpaper').click()");
     }
     await evalOn(embedClient, "document.querySelector('#panel-frame').style.width='320px'", 'Restore narrow sidebar');
 
@@ -1172,7 +1362,7 @@ try {
     })()`, 'Read host surfaces');
 
     // (c) Synced by default across "输入框" / "对话框" / "左侧栏选中会话", hollow outer ring (no bleed through center), flat toggle, never syncing Overview
-    await panel("(()=>{document.querySelector('#tab-composer').click();const cov=document.querySelector('#composer-cover');if(!cov.checked)cov.click();const set=(s,v)=>{const el=document.querySelector(s);el.value=v;el.dispatchEvent(new Event('input'));};set('#composerOuterColor','#ff0000');set('#composerInnerColor','#00ff00');set('#wallpaper-composerOpacity',55);set('#wallpaper-composerBlur',6);})()");
+    await panel("(()=>{document.querySelector('#tab-surfaces').click();const cov=document.querySelector('#composer-cover');if(!cov.checked)cov.click();const set=(s,v)=>{const el=document.querySelector(s);el.value=v;el.dispatchEvent(new Event('input'));};set('#composerOuterColor','#ff0000');set('#composerInnerColor','#00ff00');set('#wallpaper-composerOpacity',55);set('#wallpaper-composerBlur',6);})()");
     await until(async () => {
         const s = await readHostSurfaces(client);
         return s.homeComposer.outerBlur === 'blur(6px)' && s.regularBubble.frameBlur === 'blur(6px)';
@@ -1266,9 +1456,9 @@ try {
     await panel("document.querySelector('#discard').click()");
     await waitDiscard();
 
-    // (a) Independent "Overview 面板" card: flat rendering, zero composer/bubble coupling & non-leaking disabled controls
-    await panel("document.querySelector('#tab-overview').click()");
-    assert.equal(await panel("document.querySelector('#panel-overview').hidden"), false);
+    // (a) Independent "Overview 与菜单" group inside 会话浮层: flat rendering, zero composer/bubble coupling & non-leaking disabled controls
+    await panel("document.querySelector('#tab-surfaces').click()");
+    assert.equal(await panel("document.querySelector('#panel-surfaces').hidden"), false);
     await panel("(()=>{const set=(s,v)=>{const el=document.querySelector(s);el.value=v;el.dispatchEvent(new Event('input'));};set('#overviewOuterColor','#0000ff');set('#overviewInnerColor','#ffff00');set('#wallpaper-overviewOpacity',30);set('#wallpaper-overviewBlur',12);})()");
     await until(async () => (await readHostSurfaces(client)).overview.blur === 'blur(12px)', 'Independent Overview adjustment did not apply');
     const splitHost = await readHostSurfaces(client);
@@ -1285,17 +1475,17 @@ try {
     }
     assert.equal(splitHost.homeComposer.outerBlur, 'none', 'Overview adjustment must never affect composer');
 
-    const overviewPreviewVars = await panel("(()=>{const s=document.querySelector('#preview').style;const get=k=>s.getPropertyValue(k).trim();return{oOut:get('--preview-overview-outer'),oIn:get('--preview-overview-inner'),oBlur:get('--preview-overview-blur'),cBlur:get('--preview-composer-blur')}})()");
+    const overviewPreviewVars = await panel("(()=>{const s=document.querySelector('#preview').style;const get=k=>s.getPropertyValue(k).trim();return{oOut:get('--preview-overview-outer'),oIn:get('--preview-overview-inner'),oBlur:get('--preview-overview-backdrop'),cBlur:get('--preview-composer-backdrop')}})()");
     assert.match(overviewPreviewVars.oOut, /#0000ff.*30%/);
     assert.match(overviewPreviewVars.oIn, /#ffff00.*30%/);
-    assert.notEqual(overviewPreviewVars.oBlur, '0px');
-    assert.equal(overviewPreviewVars.cBlur, '0px');
+    assert.match(overviewPreviewVars.oBlur, /^blur\(/);
+    assert.equal(overviewPreviewVars.cBlur, 'none');
 
     // Turn off #overview-cover -> subcontrols disabled & hidden colors do not leak
     await panel("document.querySelector('#overview-cover').click()");
     assert.deepEqual(await panel("[document.querySelector('#overviewOuterColor').disabled,document.querySelector('#overviewInnerColor').disabled,document.querySelector('[data-reset-color=\"overviewOuterColor\"]').disabled,document.querySelector('[data-reset-color=\"overviewInnerColor\"]').disabled,document.querySelector('#wallpaper-overviewOpacity').disabled,document.querySelector('#wallpaper-overviewBlur').disabled]"), [true, true, true, true, true, true]);
     assert.equal(await panel("document.querySelector('#preview').style.getPropertyValue('--preview-overview-outer').trim()"), 'var(--ag-ui-border)');
-    assert.equal(await panel("document.querySelector('#preview').style.getPropertyValue('--preview-overview-blur').trim()"), '0px');
+    assert.equal(await panel("document.querySelector('#preview').style.getPropertyValue('--preview-overview-backdrop').trim()"), 'none');
     await until(async () => (await readHostSurfaces(client)).overview.blur === 'none', 'Disabling overviewCover did not clear Overview blur');
     const uncoveredOverview = await readHostSurfaces(client);
     assert.equal(uncoveredOverview.overview.bgRgba[3], 0);
@@ -1348,10 +1538,9 @@ try {
     try {
         await panel(`(()=>{
             const set = (s, v) => { const el = document.querySelector(s); el.value = v; el.dispatchEvent(new Event('input')); };
-            document.querySelector('#tab-left-sidebar').click();
+            document.querySelector('#tab-sidebars').click();
             set('#wallpaper-leftSidebarOpacity', 40);
             set('#wallpaper-leftSidebarBlur', 8);
-            document.querySelector('#tab-sidebar').click();
             set('#wallpaper-sidebarOpacity', 50);
             set('#wallpaper-sidebarBlur', 10);
         })()`);
@@ -1475,12 +1664,40 @@ try {
         assert.match(uncoveredSelected.left.selectedShadow, insetBorder);
         assert.notEqual(uncoveredSelected.left.selectedBeforeShadow, 'none', 'Layered transparent selected sidebar row must retain inner glass rim/shadow');
 
-        // Turn off syncDialogSurfaces -> composer, bubble, and selectedRow become fully independent
+        // Turn off syncDialogSurfaces -> unified conversation window (composer + bubble + nav preview card + sidebar hover card) and selectedRow become independent
+        await evaluate(`(() => {
+            const row = document.querySelector('#test-left-idle');
+            if (row) row.setAttribute('aria-controls', 'test-sidebar-hover-popup');
+            const portal = document.createElement('div');
+            portal.id = 'test-nav-preview-portal';
+            portal.setAttribute('data-base-ui-portal', '');
+            portal.innerHTML =
+                '<div id="test-nav-preview-positioner" style="position:fixed;left:40px;top:120px;z-index:50">' +
+                '  <div id="test-nav-preview-popup" data-hover-card-popup="" class="agy-overlay surface-glass bg-card border rounded-xl p-2.5 w-72">' +
+                '    <button type="button" data-testid="conversation-navigator-card">Preview Turn</button>' +
+                '  </div>' +
+                '</div>' +
+                '<div id="test-sidebar-hover-positioner" style="position:fixed;left:260px;top:120px;z-index:50">' +
+                '  <div id="test-sidebar-hover-popup" data-hover-card-popup="" aria-labelledby="test-left-idle" class="agy-overlay surface-glass bg-card border rounded-2xl !p-0 !gap-0 overflow-hidden w-72">' +
+                '    <div class="flex flex-col gap-1.5 p-3"><div>Conversation Title</div><div>Updated 0:14</div></div>' +
+                '  </div>' +
+                '</div>';
+            document.body.append(portal);
+        })()`);
         await panel(`(()=>{
-            document.querySelector('#tab-bubble').click();
-            const syncBox = document.querySelector('[data-sync-dialog-surfaces="bubble"]');
-            if (syncBox.checked) syncBox.click();
-            document.querySelector('#tab-composer').click();
+            document.querySelector('#tab-surfaces').click();
+            const unsyncBtn = document.querySelector('#selected-row-unsync');
+            if (!document.querySelector('#selected-row-synced-bar').hidden) unsyncBtn.click();
+        })()`);
+        assert.equal(await panel("document.querySelector('[data-sync-dialog-surfaces=\"composer\"]').checked"), false, 'Clicking #selected-row-unsync must turn off sync');
+        assert.equal(await panel("document.querySelector('#selected-row-synced-bar').hidden"), true);
+        assert.equal(await panel("document.querySelector('#selected-row-independent').hidden"), false);
+        assert.equal(await panel("document.querySelector('#selected-row-sync-to-composer').disabled"), false);
+        await panel("document.querySelector('#group-composer').dispatchEvent(new PointerEvent('pointerenter', { bubbles: false }))");
+        assert.equal(await panel("document.querySelector('#preview').dataset.highlightSurface"), 'composer', 'Unsynced composer hover must highlight composer only');
+        await panel("document.querySelector('#group-composer').dispatchEvent(new PointerEvent('pointerleave', { bubbles: false }))");
+
+        await panel(`(()=>{
             const set = (s, v) => { const el = document.querySelector(s); el.value = v; el.dispatchEvent(new Event('input')); };
             if (!document.querySelector('#composer-cover').checked) document.querySelector('#composer-cover').click();
             if (!document.querySelector('#composer-layered').checked) document.querySelector('#composer-layered').click();
@@ -1489,15 +1706,8 @@ try {
             set('#wallpaper-composerOpacity', 50);
             set('#wallpaper-composerBlur', 10);
 
-            if (!document.querySelector('#bubble-cover').checked) document.querySelector('#bubble-cover').click();
-            if (document.querySelector('#bubble-layered').checked) document.querySelector('#bubble-layered').click();
-            set('#bubbleOuterColor', '#0000ff');
-            set('#bubbleInnerColor', '#ffff00');
-            set('#wallpaper-bubbleOpacity', 60);
-            set('#wallpaper-bubbleBlur', 0);
-
             if (!document.querySelector('#selected-row-cover').checked) document.querySelector('#selected-row-cover').click();
-            if (!document.querySelector('#selected-row-layered').checked) document.querySelector('#selected-row-layered').click();
+            if (document.querySelector('#selected-row-layered').checked) document.querySelector('#selected-row-layered').click();
             set('#selectedRowOuterColor', '#ff00ff');
             set('#selectedRowInnerColor', '#00ffff');
             set('#wallpaper-selectedRowOpacity', 70);
@@ -1506,44 +1716,108 @@ try {
         await until(async () => {
             const h = await readHostSurfaces(client);
             const side = await readSideSurfaces();
-            return h.homeComposer.outerBlur === 'blur(10px)' && h.regularBubble.shadow === 'none' && side.left.selectedBlur === 'blur(4px)';
-        }, 'Independent composer / bubble / selectedRow controls did not apply separately');
+            return h.homeComposer.outerBlur === 'blur(10px)' && h.regularBubble.frameBlur === 'blur(10px)' && side.left.selectedBlur === 'blur(4px)' && side.left.selectedBeforeContent === 'none';
+        }, 'Independent conversation window / selectedRow controls did not apply separately');
         const splitThreeHost = await readHostSurfaces(client);
         const splitThreeSide = await readSideSurfaces();
         approxRgba(splitThreeHost.homeComposer.outerRingRgba, [255, 0, 0, 128]);
         approxRgba(splitThreeHost.homeComposer.cardBgRgba, [0, 255, 0, 128]);
         assert.equal(splitThreeHost.homeComposer.outerBlur, 'blur(10px)');
-        assert.equal(splitThreeHost.regularBubble.frameRingContent, 'none');
-        approxRgba(splitThreeHost.regularBubble.bgRgba, [255, 255, 0, 153]);
-        assert.equal(splitThreeHost.regularBubble.blur, 'none');
-        assert.match(splitThreeHost.viewport.maskImage, /linear-gradient/, 'Viewport fade mask must stay intact when composerBlur > 0 but bubbleBlur === 0');
-        approxRgba(splitThreeSide.left.selectedAfterBg, [255, 0, 255, 179]);
-        approxRgba(splitThreeSide.left.selectedBeforeBg, [0, 255, 255, 179]);
+        approxRgba(splitThreeHost.regularBubble.frameRingRgba, [255, 0, 0, 128]);
+        approxRgba(splitThreeHost.regularBubble.bgRgba, [0, 255, 0, 128]);
+        assert.equal(splitThreeHost.regularBubble.frameBlur, 'blur(10px)');
+        assert.equal(splitThreeHost.viewport.maskImage, 'none');
+        approxRgba(splitThreeSide.left.selectedBg, [0, 255, 255, 179]);
         assert.equal(splitThreeSide.left.selectedBlur, 'blur(4px)');
 
-        const splitPreviewVars = await panel("(()=>{const s=document.querySelector('#preview').style;const get=k=>s.getPropertyValue(k).trim();return{cOut:get('--preview-composer-outer-bg'),bIn:get('--preview-bubble-inner'),sOut:get('--preview-selected-row-outer-bg')}})()");
+        const navPreviewLayered = await evaluate(`(() => {
+            const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d');
+            const rgba = color => { g.clearRect(0, 0, 1, 1); g.fillStyle = color; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data]; };
+            const sheetCss = document.adoptedStyleSheets.map(s => [...s.cssRules].map(r => r.cssText).join('\\n')).join('\\n');
+            const readPopup = (posId, popId) => {
+                const pos = document.querySelector(posId);
+                const popup = document.querySelector(popId);
+                const ps = getComputedStyle(popup);
+                const aft = getComputedStyle(popup, '::after');
+                const bef = getComputedStyle(popup, '::before');
+                return {
+                    posAttr: pos.getAttribute('data-ag-ui-conversation-popup-host'),
+                    popAttr: popup.getAttribute('data-ag-ui-conversation-popup'),
+                    posZ: getComputedStyle(pos).zIndex,
+                    blur: ps.backdropFilter,
+                    afterBg: rgba(aft.backgroundColor),
+                    beforeBg: rgba(bef.backgroundColor),
+                };
+            };
+            return {
+                hasAttrRule: sheetCss.includes('data-ag-ui-conversation-popup="true"') && sheetCss.includes('data-ag-ui-conversation-popup-host="true"'),
+                hasUnboundedHas: sheetCss.includes('[data-hover-card-popup]:has(') || sheetCss.includes('[data-base-ui-portal] > div:has('),
+                nav: readPopup('#test-nav-preview-positioner', '#test-nav-preview-popup'),
+                sidebarHover: readPopup('#test-sidebar-hover-positioner', '#test-sidebar-hover-popup'),
+            };
+        })()`);
+        assert.equal(navPreviewLayered.hasAttrRule, true, 'Hover popups must be styled via pure attribute selectors');
+        assert.equal(navPreviewLayered.hasUnboundedHas, false, 'Layout stylesheet must not contain unbounded :has() hover-popup selectors');
+        assert.equal(navPreviewLayered.nav.popAttr, 'true');
+        assert.equal(navPreviewLayered.nav.posAttr, 'true');
+        assert.equal(navPreviewLayered.nav.posZ, '1002', 'Navigator preview card portal must float above wallpaper layer');
+        assert.equal(navPreviewLayered.nav.blur, 'blur(10px)', 'Navigator preview card blur must match conversation window');
+        approxRgba(navPreviewLayered.nav.afterBg, [255, 0, 0, 128]);
+        approxRgba(navPreviewLayered.nav.beforeBg, [0, 255, 0, 128]);
+        assert.equal(navPreviewLayered.sidebarHover.popAttr, 'true');
+        assert.equal(navPreviewLayered.sidebarHover.posAttr, 'true');
+        assert.equal(navPreviewLayered.sidebarHover.posZ, '1002', 'Sidebar conversation hover card portal must float above wallpaper layer');
+        assert.equal(navPreviewLayered.sidebarHover.blur, 'blur(10px)', 'Sidebar conversation hover card blur must match conversation window');
+        approxRgba(navPreviewLayered.sidebarHover.afterBg, [255, 0, 0, 128]);
+        approxRgba(navPreviewLayered.sidebarHover.beforeBg, [0, 255, 0, 128]);
+
+        const splitPreviewVars = await panel("(()=>{const s=document.querySelector('#preview').style;const get=k=>s.getPropertyValue(k).trim();return{cOut:get('--preview-composer-outer-bg'),bIn:get('--preview-bubble-inner'),sIn:get('--preview-selected-row-inner')}})()");
         assert.match(splitPreviewVars.cOut, /#ff0000.*50%/);
-        assert.match(splitPreviewVars.bIn, /#ffff00.*60%/);
-        assert.match(splitPreviewVars.sOut, /#ff00ff.*70%/);
+        assert.match(splitPreviewVars.bIn, /#00ff00.*50%/);
+        assert.match(splitPreviewVars.sIn, /#00ffff.*70%/);
 
-        // Increasing bubbleBlur while composerBlur stays independent removes viewport mask-image
-        await panel("(()=>{const b=document.querySelector('#wallpaper-bubbleBlur');b.value=8;b.dispatchEvent(new Event('input'));})()");
-        await until(async () => (await readHostSurfaces(client)).regularBubble.blur === 'blur(8px)', 'Independent bubbleBlur did not apply');
-        assert.equal((await readHostSurfaces(client)).viewport.maskImage, 'none');
-
-        // Re-enable sync from bubble card -> syncs bubble values to composer & selectedRow
-        await panel("document.querySelector('[data-sync-dialog-surfaces=\"bubble\"]').click()");
+        // Re-enable sync from selectedRow header button (#selected-row-sync-to-composer) -> syncs flat selectedRow values to composer, bubble, nav preview & sidebar hover card
+        await panel("document.querySelector('#selected-row-sync-to-composer').click()");
         await until(async () => {
             const h = await readHostSurfaces(client);
-            const side = await readSideSurfaces();
-            return h.homeComposer.cardShadow === 'none' && side.left.selectedBeforeContent === 'none' && side.left.selectedBlur === 'blur(8px)';
-        }, 'Re-enabling sync from bubble card did not synchronize composer & selectedRow');
-        assert.equal(await panel("document.querySelectorAll('[data-sync-dialog-surfaces]').length"), 3);
-        assert.equal(await panel("[...document.querySelectorAll('[data-sync-dialog-surfaces]')].every(el=>el.checked)"), true);
+            return h.homeComposer.cardShadow === 'none' && h.regularBubble.frameRingContent === 'none' && h.regularBubble.blur === 'blur(4px)';
+        }, 'Clicking #selected-row-sync-to-composer did not synchronize conversation window');
+        const navPreviewFlat = await evaluate(`(() => {
+            const c = document.createElement('canvas'); c.width = c.height = 1; const g = c.getContext('2d');
+            const rgba = color => { g.clearRect(0, 0, 1, 1); g.fillStyle = color; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data]; };
+            const readFlat = popId => {
+                const popup = document.querySelector(popId);
+                const ps = getComputedStyle(popup);
+                return {
+                    bg: rgba(ps.backgroundColor),
+                    blur: ps.backdropFilter,
+                    beforeContent: getComputedStyle(popup, '::before').content,
+                    afterContent: getComputedStyle(popup, '::after').content,
+                };
+            };
+            return {
+                nav: readFlat('#test-nav-preview-popup'),
+                sidebarHover: readFlat('#test-sidebar-hover-popup'),
+            };
+        })()`);
+        for (const item of [navPreviewFlat.nav, navPreviewFlat.sidebarHover]) {
+            approxRgba(item.bg, [0, 255, 255, 179]);
+            assert.equal(item.blur, 'blur(4px)');
+            assert.equal(item.beforeContent, 'none');
+            assert.equal(item.afterContent, 'none');
+        }
+        await evaluate(`(() => {
+            document.querySelector('#test-left-idle')?.removeAttribute('aria-controls');
+            document.querySelector('#test-nav-preview-portal')?.remove();
+        })()`);
+        assert.equal(await panel("document.querySelectorAll('[data-sync-dialog-surfaces]').length"), 1);
+        assert.equal(await panel("document.querySelector('[data-sync-dialog-surfaces=\"composer\"]').checked"), true);
+        assert.equal(await panel("document.querySelector('#selected-row-synced-bar').hidden"), false);
+        assert.equal(await panel("document.querySelector('#selected-row-independent').hidden"), true);
 
         // Default empty OuterColor/InnerColor under native Antigravity dark & light body[data-agy-theme] produces two-tone depth
         await panel(`(()=>{
-            document.querySelector('#tab-composer').click();
+            document.querySelector('#tab-surfaces').click();
             if(!document.querySelector('#composer-cover').checked)document.querySelector('#composer-cover').click();
             if(!document.querySelector('#composer-layered').checked)document.querySelector('#composer-layered').click();
             for(const key of ['composerOuterColor','composerInnerColor']){
@@ -1865,8 +2139,8 @@ try {
     }), async () => true, String(server.address().port));
     runtime.generation = Date.now() + 60000;
     const originalEvaluate = runtime.evaluate.bind(runtime);
-    runtime.evaluate = async (connection, payload) => {
-        const result = await originalEvaluate(connection, payload);
+    runtime.evaluate = async (connection, payload, opts) => {
+        const result = await originalEvaluate(connection, payload, opts);
         evaluated.push({ hasImage: payload.image !== undefined, imageHash: payload.imageHash, result });
         return result;
     };
@@ -2966,13 +3240,18 @@ try {
     assert.equal(floatingClipChecks.belowUnblocked, true, 'Clipped bottom portion must not block elements below autoscroll-viewport');
     assert.equal(floatingClipChecks.insideClip, '', 'Fully visible floating track must clear clip-path');
 
-    // Regression (rev 37): top-right [data-testid="titlebar-more-actions"] dropdown & submenus must unify under Overview surface, and steady-state heartbeats must skip redundant layout measures
+    // Regression (rev 37/39): top-right [data-testid="titlebar-more-actions"] & top-left [data-testid="app-logo-menu-trigger"] dropdowns & submenus must unify under Overview surface, and steady-state heartbeats must skip redundant layout measures
     await evaluate(`(() => {
         const trigger = document.createElement('button');
         trigger.id = 'test-titlebar-more-trigger';
         trigger.setAttribute('data-testid', 'titlebar-more-actions');
         trigger.setAttribute('aria-haspopup', 'menu');
         document.querySelector('.agy-inset-shell').append(trigger);
+        const appTrigger = document.createElement('button');
+        appTrigger.id = 'test-app-logo-trigger';
+        appTrigger.setAttribute('data-testid', 'app-logo-menu-trigger');
+        appTrigger.setAttribute('aria-haspopup', 'menu');
+        document.querySelector('.agy-inset-shell').append(appTrigger);
         const portal = document.createElement('div');
         portal.id = 'test-base-ui-portal';
         portal.setAttribute('data-base-ui-portal', '');
@@ -2993,24 +3272,33 @@ try {
             '    <div id="test-more-sub-trigger" role="menuitem" aria-haspopup="menu">Plugins</div>' +
             '    <div id="test-more-nested-sub" role="menu" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">Nested Submenu</div>' +
             '  </div>' +
+            '  <div id="test-app-menu" data-testid="app-logo-menu" role="menu" aria-labelledby="test-app-logo-trigger" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4);backdrop-filter:blur(20px)">' +
+            '    <div id="test-app-zoom-trigger" data-testid="app-logo-menu-zoom-trigger" role="menuitem" aria-haspopup="menu">Zoom</div>' +
+            '  </div>' +
             '</div>';
         const extSubPortal = document.createElement('div');
         extSubPortal.id = 'test-ext-sub-portal';
         extSubPortal.setAttribute('data-base-ui-portal', '');
-        extSubPortal.innerHTML = '<div id="test-more-ext-sub" role="menu" aria-labelledby="test-more-sub-trigger" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">External Submenu</div>';
+        extSubPortal.innerHTML =
+            '<div id="test-more-ext-sub" role="menu" aria-labelledby="test-more-sub-trigger" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">External Submenu</div>' +
+            '<div id="test-app-zoom-sub" data-testid="app-logo-menu-zoom-submenu" role="menu" aria-labelledby="test-app-zoom-trigger" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">Zoom Submenu</div>';
         document.body.append(extSubPortal);
     })()`);
-    await until(() => evaluate('document.querySelector("#test-more-menu")?.getAttribute("data-ag-ui-overview-surface") === "true" && document.querySelector("#test-more-nested-sub")?.getAttribute("data-ag-ui-overview-surface") === "true" && document.querySelector("#test-more-ext-sub")?.getAttribute("data-ag-ui-overview-surface") === "true"'), 'Top-right more-actions menu and its submenus did not receive data-ag-ui-overview-surface');
+    await until(() => evaluate('document.querySelector("#test-more-menu")?.getAttribute("data-ag-ui-overview-surface") === "true" && document.querySelector("#test-more-nested-sub")?.getAttribute("data-ag-ui-overview-surface") === "true" && document.querySelector("#test-more-ext-sub")?.getAttribute("data-ag-ui-overview-surface") === "true" && document.querySelector("#test-app-menu")?.getAttribute("data-ag-ui-overview-surface") === "true" && document.querySelector("#test-app-zoom-sub")?.getAttribute("data-ag-ui-overview-surface") === "true"'), 'Top-right more-actions / top-left app menu and submenus did not receive data-ag-ui-overview-surface');
     const moreMenuChecks = await evaluate(`(() => {
         const overviewHost = document.querySelector('[data-testid="overview-panel-host-overlay"]');
         const mainMenu = document.querySelector('#test-more-menu');
         const nestedSub = document.querySelector('#test-more-nested-sub');
         const extSub = document.querySelector('#test-more-ext-sub');
+        const appMenu = document.querySelector('#test-app-menu');
+        const appZoomSub = document.querySelector('#test-app-zoom-sub');
         const unrelated = document.querySelector('#test-unrelated-menu');
         const ovCs = getComputedStyle(overviewHost);
         const mCs = getComputedStyle(mainMenu);
         const nCs = getComputedStyle(nestedSub);
         const eCs = getComputedStyle(extSub);
+        const aCs = getComputedStyle(appMenu);
+        const azCs = getComputedStyle(appZoomSub);
         const uCs = getComputedStyle(unrelated);
         return {
             ovBg: ovCs.backgroundColor,
@@ -3022,6 +3310,12 @@ try {
             mShadow: mCs.boxShadow,
             nBg: nCs.backgroundColor,
             eBg: eCs.backgroundColor,
+            aBg: aCs.backgroundColor,
+            aBlur: aCs.backdropFilter,
+            aBorder: aCs.borderTopColor,
+            aShadow: aCs.boxShadow,
+            azBg: azCs.backgroundColor,
+            azShadow: azCs.boxShadow,
             uAttr: unrelated.getAttribute('data-ag-ui-overview-surface'),
             uBg: uCs.backgroundColor,
             uShadow: uCs.boxShadow,
@@ -3033,20 +3327,103 @@ try {
     assert.equal(moreMenuChecks.mShadow, 'none', 'Top-right more-actions menu must share Overview flat box-shadow: none');
     assert.equal(moreMenuChecks.nBg, moreMenuChecks.ovBg, 'Nested submenu must match Overview panel background');
     assert.equal(moreMenuChecks.eBg, moreMenuChecks.ovBg, 'Portal-linked submenu must match Overview panel background');
+    assert.equal(moreMenuChecks.aBg, moreMenuChecks.ovBg, 'Top-left app menu background must match Overview panel');
+    assert.equal(moreMenuChecks.aBlur, moreMenuChecks.ovBlur, 'Top-left app menu backdrop-filter must match Overview panel');
+    assert.equal(moreMenuChecks.aBorder, moreMenuChecks.ovBorder, 'Top-left app menu border color must match Overview panel');
+    assert.equal(moreMenuChecks.aShadow, 'none', 'Top-left app menu must share Overview flat box-shadow: none');
+    assert.equal(moreMenuChecks.azBg, moreMenuChecks.ovBg, 'Top-left app submenu background must match Overview panel');
+    assert.equal(moreMenuChecks.azShadow, 'none', 'Top-left app submenu must share Overview flat box-shadow: none');
     assert.equal(moreMenuChecks.uAttr, null, 'Unrelated menu must not be tagged as Overview surface');
     assert.equal(moreMenuChecks.uBg, 'rgb(18, 19, 22)', 'Unrelated menu must keep native background');
     assert.notEqual(moreMenuChecks.uShadow, 'none', 'Unrelated menu must keep native box-shadow');
 
-    // Verify steady-state heartbeat performs zero redundant measureLayout calls when viewport and split panes did not resize
+    // Verify steady-state heartbeat uses FAST_TOUCH_PREFIX (active.touch()) and performs zero redundant measureLayout calls
     await runtime.update(false, false);
     const measuresBeforeSteady = await evaluate('window.__antigravityUiRenderer?.diagnostics?.layoutMeasures ?? 0');
-    await runtime.update(false, false);
-    await runtime.update(false, false);
+    const steadyHostConn = [...runtime.connections.values()].find(c => !c.nonHost && c.hostVerified);
+    assert.ok(steadyHostConn, 'Expected verified host connection for steady-state touch check');
+    const steadyExprs = [];
+    const origSteadyCmd = steadyHostConn.command.bind(steadyHostConn);
+    steadyHostConn.command = async (method, params) => {
+        if (method === 'Runtime.evaluate') steadyExprs.push(params?.expression || '');
+        return origSteadyCmd(method, params);
+    };
+    try {
+        await runtime.update(false, false);
+        await runtime.update(false, false);
+    } finally {
+        steadyHostConn.command = origSteadyCmd;
+    }
+    assert.equal(steadyExprs.length, 2, 'Two steady-state heartbeats must each perform exactly one host eval');
+    for (const expr of steadyExprs) {
+        assert.ok(expr.includes('active.touch()'), 'Steady-state heartbeat must use FAST_TOUCH_PREFIX (active.touch())');
+        assert.equal(expr.includes('active.update('), false, 'Steady-state touch must not invoke active.update()');
+    }
     const measuresAfterSteady = await evaluate('window.__antigravityUiRenderer?.diagnostics?.layoutMeasures ?? 0');
     assert.equal(measuresAfterSteady, measuresBeforeSteady, 'Steady-state heartbeats must not re-run measureLayout() when geometry is unchanged');
 
+    // P0-3: Adding/removing pure floating scrollbar tracks must not trigger syncOverviewMenus, while external body nodes still do
+    const trackIsolation = await evaluate(`(async () => {
+        let menuQueries = 0;
+        const origQsa = Document.prototype.querySelectorAll;
+        Document.prototype.querySelectorAll = function(sel) {
+            if (typeof sel === 'string' && (sel.includes('[role="menu"]') || sel.includes('[data-hover-card-popup]'))) {
+                menuQueries++;
+            }
+            return origQsa.call(this, sel);
+        };
+        try {
+            const track = document.createElement('div');
+            track.setAttribute('data-overlay-scrollbar-track', '');
+            track.style.cssText = 'position:fixed;top:50px;left:50px;width:12px;height:60px;';
+            document.body.append(track);
+            await new Promise(r => setTimeout(r, 30));
+            track.remove();
+            await new Promise(r => setTimeout(r, 30));
+            const afterTrackOnly = menuQueries;
+
+            const ext = document.createElement('div');
+            ext.id = 'test-external-body-node';
+            document.body.append(ext);
+            await new Promise(r => setTimeout(r, 30));
+            ext.remove();
+            await new Promise(r => setTimeout(r, 30));
+            return { afterTrackOnly, afterExternal: menuQueries };
+        } finally {
+            Document.prototype.querySelectorAll = origQsa;
+        }
+    })()`);
+    assert.equal(trackIsolation.afterTrackOnly, 0, 'Adding/removing pure [data-overlay-scrollbar-track] must not invoke syncOverviewMenus');
+    assert.ok(trackIsolation.afterExternal > 0, 'External body mutations must still invoke syncOverviewMenus');
+
+    // P1-7: First-frame attribute tagging of pre-existing hover popup when renderer mounts (observeBody initial sync)
+    await evaluate(`(() => {
+        window.__antigravityUiRenderer?.dispose?.();
+        const portal = document.createElement('div');
+        portal.id = 'test-first-frame-popup-portal';
+        portal.setAttribute('data-base-ui-portal', '');
+        portal.innerHTML =
+            '<div id="test-first-frame-pos" style="position:fixed;left:40px;top:120px;z-index:50">' +
+            '  <div id="test-first-frame-popup" data-hover-card-popup="" class="agy-overlay surface-glass">' +
+            '    <button type="button" data-testid="conversation-navigator-card">Pre-existing</button>' +
+            '  </div>' +
+            '</div>';
+        document.body.append(portal);
+    })()`);
+    await runtime.update(true, false);
+    const firstFramePopup = await evaluate(`(() => ({
+        popAttr: document.querySelector('#test-first-frame-popup')?.getAttribute('data-ag-ui-conversation-popup'),
+        hostAttr: document.querySelector('#test-first-frame-pos')?.getAttribute('data-ag-ui-conversation-popup-host'),
+        hostZ: getComputedStyle(document.querySelector('#test-first-frame-pos')).zIndex,
+    }))()`);
+    assert.equal(firstFramePopup.popAttr, 'true', 'Pre-existing hover popup must receive data-ag-ui-conversation-popup on first frame');
+    assert.equal(firstFramePopup.hostAttr, 'true', 'Pre-existing hover popup host must receive data-ag-ui-conversation-popup-host on first frame');
+    assert.equal(firstFramePopup.hostZ, '1002', 'Pre-existing hover popup host must float above wallpaper on first frame');
+    await evaluate(`document.querySelector('#test-first-frame-popup-portal')?.remove()`);
+
     await evaluate(`(() => {
         document.querySelector('#test-titlebar-more-trigger')?.remove();
+        document.querySelector('#test-app-logo-trigger')?.remove();
         document.querySelector('#test-base-ui-portal')?.remove();
         document.querySelector('#test-ext-sub-portal')?.remove();
         document.querySelector('#test-unrelated-menu-portal')?.remove();
@@ -3607,6 +3984,33 @@ try {
         assert.match(afterLive.toolbarBlur, /blur\(16px\)/);
         assert.equal(afterLive.scans, scansBefore, 'Live opacity/blur drag must not trigger unnecessary full DOM rescans');
 
+        // P0-2: Dragging a non-right-sidebar slider (e.g. wallpaper opacity / composerBlur) skips plugin OOPIF CDP evals and host slot scan
+        let nonSidebarPluginEvals = 0;
+        let nonSidebarHostExprs = [];
+        pluginRuntime.evaluatePluginPanel = async (...args) => {
+            nonSidebarPluginEvals++;
+            return origEvalPlugin(...args);
+        };
+        activeHostConn.command = async (method, params) => {
+            if (method === 'Runtime.evaluate') nonSidebarHostExprs.push(params?.expression || '');
+            return origHostCommand(method, params);
+        };
+        try {
+            const nonSidebarSettings = appearance.normalize({ ...settings, opacity: 52, composerBlur: 8, sidebarCover: true, sidebarOpacity: 60, sidebarBlur: 16 });
+            currentPluginState = {
+                ...currentPluginState,
+                css: appearance.wallpaperStyle(nonSidebarSettings, 'var(--ag-ui-image)'),
+                surfaces: appearance.surfaceConfig(nonSidebarSettings),
+            };
+            await pluginRuntime.update(true, false);
+        } finally {
+            pluginRuntime.evaluatePluginPanel = origEvalPlugin;
+            activeHostConn.command = origHostCommand;
+        }
+        assert.equal(nonSidebarPluginEvals, 0, 'Dragging non-right-sidebar sliders must skip redundant plugin OOPIF CDP evals');
+        assert.equal(nonSidebarHostExprs.length, 1, 'Non-right-sidebar drag must send exactly one host eval without extra slot scan roundtrip');
+        assert.ok(nonSidebarHostExprs[0].endsWith(',false)'), 'Non-right-sidebar drag must pass scanSlots=false to host FAST_EVAL');
+
         // Verify steady-state passive heartbeat reuses slotScanCache without recomputing geometry
         const slotCacheBefore = await evalOn(pluginHostClient, 'window.__antigravityUiRenderer?.slotScanCache?.rawSig || ""', 'slotCacheBefore');
         assert.ok(slotCacheBefore.length > 0, 'Expected host renderer to populate slotScanCache');
@@ -3652,6 +4056,17 @@ try {
         })()`, 'show pulse slot');
         await until(() => evalOn(pulseClient, 'getComputedStyle(document.querySelector(".swarm-toolbar")).boxShadow === "none" && document.querySelector("#hidden-late-card")?.getAttribute("data-ag-ui-surface") === "card"', 'clear 100vmax shadow and classify deferred card'), '100vmax sticky box-shadow was not cleared or deferred hidden card was not classified after becoming visible');
 
+        // P1-6: Non-theme html[style] mutations inside plugin OOPIF must not trigger fullRescan
+        const pulseScansBeforeNoise = await evalOn(pulseClient, 'window.__antigravityUiPluginSurface?.diagnostics?.scans ?? 0', 'pulse scans before style noise');
+        await evalOn(pulseClient, `(async () => {
+            document.documentElement.style.setProperty('--scroll-offset-x', '42px');
+            document.documentElement.style.transition = 'opacity 120ms ease';
+            await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+            await new Promise(r => setTimeout(r, 30));
+        })()`, 'pulse non-theme html[style] mutation');
+        const pulseScansAfterNoise = await evalOn(pulseClient, 'window.__antigravityUiPluginSurface?.diagnostics?.scans ?? 0', 'pulse scans after style noise');
+        assert.equal(pulseScansAfterNoise, pulseScansBeforeNoise, 'Non-theme html[style] changes must not trigger plugin OOPIF fullRescan');
+
         // M3: Body class/attribute theme change inside plugin OOPIF triggers fullRescan and updates --ag-ui-orig-bg
         await evalOn(pulseClient, `(() => {
             document.documentElement.style.setProperty('--pulse-background', 'rgb(36, 36, 36)');
@@ -3659,6 +4074,8 @@ try {
             document.body.classList.add('alt-theme');
         })()`, 'pulse body theme change');
         await until(() => evalOn(pulseClient, 'document.querySelector("article.detail-card")?.style.getPropertyValue("--ag-ui-orig-bg") === "rgb(52, 52, 52)"', 'pulse body theme rescan'), 'Body class theme change did not trigger plugin rescan');
+        const pulseScansAfterTheme = await evalOn(pulseClient, 'window.__antigravityUiPluginSurface?.diagnostics?.scans ?? 0', 'pulse scans after theme change');
+        assert.ok(pulseScansAfterTheme > pulseScansBeforeNoise, 'Theme change inside plugin OOPIF must trigger fullRescan');
 
         // H1: Concurrent stale known frameId (OOPIF replacement) + new unmarked iframe in same cycle must resolve both accurately
         await evalOn(pluginHostClient, `(() => {

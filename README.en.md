@@ -6,7 +6,7 @@
 
 **Full-Window Wallpaper & Frosted Glass Surface Customization Plugin for Antigravity on Windows**
 
-[![Version](https://img.shields.io/badge/version-0.3.11-5b8def?style=flat-square)](plugin.json)
+[![Version](https://img.shields.io/badge/version-0.3.12-5b8def?style=flat-square)](plugin.json)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078d4?style=flat-square)](#installation--entry-points)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2022-3c873a?style=flat-square)](#installation--entry-points)
 [![Runtime](https://img.shields.io/badge/runtime-Sidecar%20%2B%20CDP-7b61ff?style=flat-square)](docs/adr/0001-live-preview.md)
@@ -20,7 +20,7 @@
 
 ---
 
-**Antigravity Background** (plugin ID `antigravity-ui`) provides a live visual settings panel in the right auxiliary sidebar via Antigravity's official Sidecar extension API. On wide panels it pairs a **persistent 1:1 live window preview** on the left with a **horizontally scrollable 9-category tab bar and focused settings pane** on the right (stacking cleanly on narrow sidebars). It supports full-window custom wallpapers, four layout modes, interactive drag-and-zoom preview, independent transparency and backdrop blur for the **Left Sidebar / Right Panel / Overview Panel**, independent or synchronized layered depth with a hollow outer ring for the **Selected Sidebar Row / Composer / User Message Bubble**, automatic dark/light theme adaptation, lightweight cold start, and reversible dual-layer persistence across restarts.
+**Antigravity Background** (plugin ID `antigravity-ui`) provides a live visual settings panel in the right auxiliary sidebar via Antigravity's official Sidecar extension API. Across all panel widths it uses a unified **top persistent live window preview + bottom 4 top-level categories (Wallpaper / Sidebars / Conversation Surfaces / Personalize)** layout with bidirectional preview highlight and click-to-jump navigation. It supports full-window custom wallpapers, four layout modes, interactive drag-and-zoom preview, independent transparency and backdrop blur for the **Left Sidebar / Right Panel / Overview & Menus**, independent or synchronized layered depth with a hollow outer ring for the **Conversation Window (Composer + User Message Bubble + Navigator & Sidebar Hover Preview Cards) / Selected Sidebar Row**, monochrome brand icon customization, automatic dark/light theme adaptation, end-to-end performance optimizations, and reversible dual-layer persistence across restarts.
 
 ## Showcase
 
@@ -37,7 +37,7 @@
     <td align="center">
       <img src="docs/images/settings-panel-dark.png" alt="Dark theme settings panel" width="94%" />
       <br />
-      <sub><b>Dark Theme Settings Panel (v0.3.10 Redesigned Layout)</b> · Persistent 1:1 window preview beside a horizontally scrollable 9-category tab bar (wheel scroll, mouse drag, nav arrows &amp; arrow-key navigation) and a focused settings pane below, with one-click 3-surface sync</sub>
+      <sub><b>Dark Theme Settings Panel</b> · Persistent 1:1 window preview paired with 4 top-level categories (Wallpaper / Sidebars / Conversation Surfaces / Personalize) and bidirectional preview highlighting; synced Selected Row collapses into a compact one-line bar</sub>
     </td>
   </tr>
   <tr>
@@ -62,16 +62,17 @@
 
 | Module | Description | Range / Default Behavior |
 | --- | --- | --- |
-| **Scrollable Category Bar UI** | Wide panels keep the live preview on the left and pair a horizontally scrollable 9-category tab bar with an independent settings pane on the right (stacked vertically on narrow sidebars); supports mouse wheel scrolling, drag-to-scroll, overflow arrows, edge fade masks, and keyboard navigation | Instant single-screen switching across all 9 categories without accordion clutter; tracks embedded right-panel opacity seamlessly |
+| **4 Top-Level Categories & Preview Linkage** | Persistent top live window preview (with quick "Drag Adjust" trigger in the header) paired with 4 evenly distributed top-level tabs (**Wallpaper / Sidebars / Conversation Surfaces / Personalize**); hovering/focusing a section highlights its region in the preview, and clicking a preview region jumps straight to that category and section | Zero overflow on narrow sidebars (with horizontal scroll fallback on ultra-narrow viewports); tracks embedded right-panel opacity seamlessly |
 | **Wallpaper & Layout** | Supports local **PNG / JPG / WebP** images (auto-resized up to `2560px` on the longest edge with alpha preserved) and **Fill / Stretch / Fit / Tile** modes | Fill · Stretch · Fit (default) · Tile |
 | **Fine-Grained Controls** | Horizontal position (`0–100%`), vertical position (`0–100%`), scale (`20–220%`), blur (`0–30 px`), opacity (`0–100%`), brightness (`30–140%`), left fade (`0–95%`) | Responsive container-query sizing (`cqw` / `cqh`) keeps framing consistent across monitors, DPI changes, and fullscreen/windowed resizing; live preview on every input |
-| **Interactive Drag Modal** | Top preview renders a read-only 1:1 miniature of the real Antigravity window; clicking "Open Preview" opens a modal canvas for drag panning and scroll-wheel zooming | Non-tile modes enforce a `100%` effective scale floor and clamp panning to available overflow so edges never expose blank gaps |
+| **Interactive Drag Modal** | Persistent preview renders a 1:1 miniature of the real Antigravity window (clickable to jump to sections without accidental drag); clicking "Drag Adjust" in the preview header or Position & Framing opens a modal canvas for drag panning and scroll-wheel zooming | Non-tile modes enforce a `100%` effective scale floor and clamp panning to available overflow so edges never expose blank gaps |
 | **Left Sidebar Surface** | Independent toggle for surface fill, opacity (`0–100%`), and backdrop blur (`0–30 px`) | Single flat glass layer covering the docked/peek/drawer sidebar, clearing nested sticky `.bg-sidebar` blocks and top inner shadow seams |
 | **Right Panel Surface** | Independent toggle for surface fill, opacity (`0–100%`), and backdrop blur (`0–30 px`) | Covers `[data-side-panel-body]` cleanly (compatible with `[data-has-browser-hole]`) and automatically adapts third-party cross-origin Sidecar UI & MCP App OOPIF panels inside the right sidebar |
-| **Selected Row / Composer / Bubble** | Three separate settings categories controlling native layered depth, fill toggle, outer/inner hex colors, opacity, and blur, plus an optional **Sync all three** toggle (enabled by default) | In layered mode, the outer color renders exclusively as a hollow `3–4px` outer ring + `1px` border (`mask-composite: exclude`) without tinting the inner card; tweak independently or keep all three in sync |
-| **Overview Panel** | Independent flat card with fill toggle, outer/inner hex colors, opacity, and backdrop blur | Targets all 4 Overview hosts plus the top-right more-actions menu & submenus independently without syncing to composer/bubble settings |
+| **Conversation Window / Selected Row** | Grouped under **Conversation Surfaces** with native layered depth, fill toggle, outer/inner hex colors, opacity, and blur; when synced (default), Selected Sidebar Row collapses into a compact bar with an **Adjust Independently** button, and when unsynced expands with a **Sync to Conversation Window** action | In layered mode, the outer color renders exclusively as a hollow `3–4px` outer ring + `1px` border (`mask-composite: exclude`) without tinting the inner card; tweak independently or keep synced |
+| **Overview Panel** | Independent flat card with fill toggle, outer/inner hex colors, opacity, and backdrop blur | Targets all 4 Overview hosts plus the top-left application menu and top-right more-actions menu & submenus independently without syncing to composer/bubble settings |
+| **Brand Icons** | Monochrome icon upload, sync, and reset for the top-left app logo and home greeting mark, plus hide, size, watermark opacity, and bottom-fade controls | Auto-converts images to transparent monochrome masks rendered via `currentColor` so light/dark themes, hover states, and native watermark fade stay consistent |
 | **Theme & Multi-Window Sync** | Supports Follow App / Dark / Light panel themes, multi-window auto-discovery, same-origin `BroadcastChannel` sync across open panels, and external `settings.json` reload | Live adjustments stay in Sidecar memory until **Save** writes atomically to disk; **Discard** reverts unsaved drafts |
-| **Fast Cold Start & Low Memory** | Zero-`undici` loopback CDP client via `node:http`, synchronous module graph (no top-level `await`), single-buffer streaming SDK extractor, single-slot image validation/digest caches, concurrent startup, and hidden preloaded panel short-circuit | Strictly plugin-local with zero host intrusion and zero interference with other plugins; hidden `0×0` preloaded panel builds zero sliders and sends zero requests until opened |
+| **Fast Cold Start & Low Memory** | Zero-`undici` loopback Keep-Alive `node:http` CDP client, shared 8-slot LRU image/icon validation & digest caches, `compactResponse` & 3-media hash omission, lightweight host steady-state lease renewal (`FAST_TOUCH_PREFIX`), skipping redundant plugin OOPIF evals on non-sidebar drags, dirty-checked frontend rendering & async `toBlob` uploads | Strictly plugin-local with zero host intrusion and zero interference with other plugins; hidden `0×0` preloaded panel builds zero sliders and sends zero requests until opened |
 | **In-App GitHub Updater** | Header displays current version, GitHub link, and **Check for Updates**; pushes updates strictly by GitHub Release SemVer version (ZIP + SHA-256 preferred, Tag tarball & public Release page fallback on API rate limits—never pushes ordinary `main` branch git commits) | Transactional staging with automatic rollback on failure and one-click hot reload; never initiates network requests passively on panel load |
 
 The updater reclaims stale directory locks left by exited processes. If a legacy lock file persists after all Antigravity processes have exited, remove `.gemini/config/plugins/.antigravity-ui-update.lock` and restart the plugin.
@@ -133,11 +134,11 @@ This plugin includes reversible dual-layer persistence ([`plugin/persistence.cjs
 
 ## Native UI & Compatibility Fixes
 
-To prevent the full-window wallpaper layer (`z-index: 1000`) and translucent surfaces from interfering with native UI controls, the renderer (`version = 18 / revision = 37`) includes targeted adaptations:
+To prevent the full-window wallpaper layer (`z-index: 1000`) and translucent surfaces from interfering with native UI controls, the renderer (`version = 18 / revision = 41`) includes targeted adaptations:
 
-- **Top-Right More-Actions Menu Unified Under Overview Surface**: Automatically tracks Base UI dropdown menus and nested submenus (`Split`, `Copy`, `Fork`, `Plugins`, etc.) opened from `[data-testid="titlebar-more-actions"]` via `data-ag-ui-overview-surface="true"`, unifying their cover toggle, opacity, blur, and border color with the Overview panel while preserving native popup stacking and restoring losslessly on dispose.
+- **Top-Left Application Menu & Top-Right More-Actions Menu Unified Under Overview Surface**: Automatically tracks Base UI dropdown menus and nested submenus opened from `[data-testid="app-logo-menu-trigger"]` (`File`, `Zoom`, etc.) and `[data-testid="titlebar-more-actions"]` (`Split`, `Copy`, `Fork`, `Plugins`, etc.) via `data-ag-ui-overview-surface="true"`, unifying their cover toggle, opacity, blur, and border color with the Overview panel while preserving native popup stacking and restoring losslessly on dispose.
 
-- **Zero-Reflow Session Switching & Loading Optimizations**: Scopes subtree `:has()` rules to bounded child depths and omits no-op `filter` when `blur === 0 && brightness === 100`; replaces expensive substring-attribute scrollbar fallback queries with indexed class selectors, recent-scrollable-first lookup, reflow-free `pointerover` candidates, and cached overflow ancestor chains; eliminates steady-state heartbeat forced layout via `ResizeObserver`-driven layout tracking, shell-color caching, and reflow-free plugin slot signature caching; filters unrelated conversation scroll/transition events in browser-hole mode and defers hidden plugin iframe incremental scans until visible.
+- **Zero-Reflow Session Switching & Loading Optimizations**: Removes unbounded `:has()` hover-popup selectors in favor of O(1) attribute tagging (`data-ag-ui-conversation-popup[-host]`) in `syncOverviewMenus` and omits no-op `filter` when `blur === 0 && brightness === 100`; isolates pure floating-scrollbar track mutations in `trackObserver` so scrollbar toggles never re-run menu sync; uses lightweight `FAST_TOUCH_PREFIX` lease renewal, `ResizeObserver`-driven layout tracking, cached shell colors (`3500ms` fallback TTL + instant theme observer), and reflow-free plugin slot signature caching; filters unrelated conversation scroll/transition events in browser-hole mode; and guards cross-origin plugin OOPIF observers against non-theme `html[style]` noise while deferring hidden iframe scans.
 
 - **Browser-Hole Wallpaper Cutout & Shadow DOM Top-Layer Overlay Bridge**: While built-in browser tabs (`[data-browser-hole="true"]`) are active, punches out visible browser holes from `#antigravity-ui-background` via `clip-path: path(evenodd, ...)` so wallpaper never bleeds over web pages when `wcvBrowser` drops to `zOrder = 0`, and mirrors open Top-Layer popovers/dialogs inside open Shadow DOMs (such as Antigrative Dashboard's `#usage-dashboard`, `#plugin-update-dialog`, and `.card`) to inert, click-through Light-DOM proxies so Antigravity demotes the native `WebContentsView` beneath them instead of clipping them.
 
@@ -223,7 +224,7 @@ antigravity-UI/
 │   ├── styles.css                  # Light/dark theme & embedded panel styles
 │   └── app.js                      # Live preview, BroadcastChannel sync & UI controllers
 ├── docs/
-│   ├── adr/0001-live-preview.md    # Architecture decision & evolution log (§1 – §29)
+│   ├── adr/0001-live-preview.md    # Architecture decision & evolution log (§1 – §30)
 │   └── images/                     # README showcase screenshots
 └── tests/
     ├── background-rendering.mjs    # Isolated rendering, interaction & persistence E2E suite

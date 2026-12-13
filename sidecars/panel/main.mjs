@@ -66,15 +66,25 @@ function parseHostPort(raw) {
     }
 }
 const hostPort = parseHostPort(lsAddress);
-let digestImage = '';
-let cachedDigest = '';
-function imageDigest(image) {
-    if (image !== digestImage) {
-        cachedDigest = image ? createHash('sha256').update(image).digest('hex') : '';
-        digestImage = image;
+const digestCache = new Map();
+function mediaDigest(value) {
+    if (!value) return '';
+    const cached = digestCache.get(value);
+    if (cached !== undefined) {
+        digestCache.delete(value);
+        digestCache.set(value, cached);
+        return cached;
     }
-    return cachedDigest;
+    const digest = createHash('sha256').update(value).digest('hex');
+    digestCache.set(value, digest);
+    if (digestCache.size > 8) digestCache.delete(digestCache.keys().next().value);
+    return digest;
 }
+const MEDIA_FIELDS = [
+    ['image', 'imageHash'],
+    ['appLogoImage', 'appLogoHash'],
+    ['homeLogoImage', 'homeLogoHash'],
+];
 function sameSettings(a, b, ignoreTheme = false) {
     for (const key of Object.keys(a)) {
         if (ignoreTheme && key === 'theme') continue;
@@ -82,14 +92,19 @@ function sameSettings(a, b, ignoreTheme = false) {
     }
     return true;
 }
-function resolveImage(input, saved) {
-    if (input?.image !== undefined || typeof input?.imageHash !== 'string') return input;
-    for (const candidate of [draft?.image, saved.image]) {
-        if (candidate !== undefined && imageDigest(candidate) === input.imageHash) {
-            return { ...input, image: candidate };
-        }
+function resolveMedia(input, saved) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return input;
+    let next = input;
+    for (const [field, hashField] of MEDIA_FIELDS) {
+        if (input[field] !== undefined || typeof input[hashField] !== 'string') continue;
+        const matched = [draft?.[field], saved[field]].find(
+            candidate => candidate !== undefined && mediaDigest(candidate) === input[hashField]
+        );
+        if (matched === undefined) return null;
+        if (next === input) next = { ...input };
+        next[field] = matched;
     }
-    return null;
+    return next;
 }
 let app;
 let SdkResponse;
@@ -147,13 +162,23 @@ async function activateRuntime(discover) {
     pendingActivate = false;
     await runtime.update(true, discover);
 }
-function stateResponse(extra = {}) {
+function stateResponse(requestInput = null) {
     const active = draft || store.settings;
+    const compact = Boolean(requestInput && typeof requestInput === 'object' && !Array.isArray(requestInput) && requestInput.compactResponse === true);
+    const hashes = {};
+    let responseSettings = active;
+    for (const [field, hashField] of MEDIA_FIELDS) {
+        const hash = mediaDigest(active[field]);
+        hashes[hashField] = hash;
+        if (compact && typeof requestInput[hashField] === 'string' && requestInput[hashField] === hash) {
+            if (responseSettings === active) responseSettings = { ...active };
+            responseSettings[field] = undefined;
+        }
+    }
     return {
-        settings: active,
-        ...extra,
+        settings: responseSettings,
         hasDraft: Boolean(draft),
-        imageHash: imageDigest(active.image),
+        ...hashes,
         runtime: settingsError ? { ...runtime.health, error: settingsError } : runtime.health,
     };
 }
@@ -163,13 +188,19 @@ const runtime = new WallpaperRuntime(profile, async () => {
     if (initialStorePromise) await initialStorePromise;
     const settings = draft || store.settings;
     if (settings === cachedStyleKey && cachedStyleValue) return cachedStyleValue;
+    const branding = appearance.brandingConfig(settings);
     cachedStyleKey = settings;
     cachedStyleValue = {
         enabled: settings.enabled,
         css: appearance.wallpaperStyle(settings, 'var(--ag-ui-image)'),
         image: settings.image,
-        imageHash: imageDigest(settings.image),
+        imageHash: mediaDigest(settings.image),
         surfaces: appearance.surfaceConfig(settings),
+        branding: {
+            ...branding,
+            appLogoHash: mediaDigest(branding.appLogoImage),
+            homeLogoHash: mediaDigest(branding.homeLogoImage),
+        },
     };
     return cachedStyleValue;
 }, enabled, hostPort);
@@ -319,7 +350,7 @@ try {
     app.api('/api/preview', input => enqueueRequest(async () => {
         const reloaded = await syncStore();
         const saved = store.settings;
-        const resolved = resolveImage(input, saved);
+        const resolved = resolveMedia(input, saved);
         if (resolved === null && input !== null) return jsonResponse(409, { error: '图片缓存未命中，请重新同步。', code: 'IMAGE_CACHE_MISS' });
         let next;
         try {
@@ -332,7 +363,7 @@ try {
         if (reloaded || pendingActivate || !sameSettings(previous, next, true) || runtime.dirty) {
             await activateRuntime(reloaded || pendingActivate);
         }
-        return stateResponse();
+        return stateResponse(input);
     }), 'POST');
     app.api('/api/preview/discard', () => enqueueRequest(async () => {
         const previous = draft || store.settings;
@@ -349,7 +380,7 @@ try {
             return jsonResponse(400, { error: '背景设置无效。' });
         }
         await syncStore();
-        const resolved = resolveImage(input, store.settings);
+        const resolved = resolveMedia(input, store.settings);
         if (resolved === null) return jsonResponse(409, { error: '图片缓存未命中，请重新同步。', code: 'IMAGE_CACHE_MISS' });
         if (settingsError && (!resolved || !Object.keys(store.settings).every(key => Object.hasOwn(resolved, key)))) {
             return jsonResponse(400, { error: settingsError });
@@ -359,7 +390,7 @@ try {
             settingsError = undefined;
             draft = undefined;
             await activateRuntime(true);
-            return stateResponse();
+            return stateResponse(input);
         } catch (error) {
             return jsonResponse(400, { error: error.message });
         }

@@ -3,7 +3,7 @@
 export function installWallpaper(payload = {}) {
     // v18 checks this protocol version before honoring another owner's lease.
     const version = 18;
-    const revision = 37;
+    const revision = 41;
 
     // -------------------------------------------------------------------------
     // Section 1: Pure helpers (kept inside installWallpaper so toString() CDP
@@ -217,6 +217,67 @@ export function installWallpaper(payload = {}) {
             return rects;
         };
 
+        const buildBrandingCss = (options = {}) => {
+            const opts = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
+            const hasAppLogo = Boolean(opts.hasAppLogo);
+            const hasHomeLogo = Boolean(opts.hasHomeLogo);
+            const homeLogoHidden = opts.homeLogoHidden === true;
+            const homeLogoSize = Number.isFinite(opts.homeLogoSize)
+                ? Math.min(240, Math.max(48, Math.round(opts.homeLogoSize)))
+                : 112;
+            const homeLogoOpacity = Number.isFinite(opts.homeLogoOpacity)
+                ? Math.min(100, Math.max(5, Math.round(opts.homeLogoOpacity)))
+                : 20;
+            const homeLogoMask = opts.homeLogoMask !== false;
+            const maskDecls = (img, pos, size, rep) =>
+                '-webkit-mask-image:' + img + ' !important;mask-image:' + img + ' !important;' +
+                '-webkit-mask-position:' + pos + ' !important;mask-position:' + pos + ' !important;' +
+                '-webkit-mask-size:' + size + ' !important;mask-size:' + size + ' !important;' +
+                '-webkit-mask-repeat:' + rep + ' !important;mask-repeat:' + rep + ' !important;';
+            const rules = [];
+            if (hasAppLogo) {
+                const appSel = '[data-testid="app-logo-menu-trigger"] > svg[viewBox="0 0 180 180"]';
+                rules.push(
+                    appSel + ' { background-color:currentColor !important;' +
+                    maskDecls('var(--ag-ui-app-logo)', 'center', 'contain', 'no-repeat') +
+                    'mask-mode:alpha !important; }'
+                );
+                rules.push(appSel + ' > * { display:none !important; }');
+            }
+            const homeSel = '[data-testid="home-greeting"] .home-greeting-mark';
+            if (homeLogoHidden) {
+                rules.push(homeSel + ' { display:none !important; }');
+            } else if (hasHomeLogo) {
+                const maskPart = homeLogoMask
+                    ? maskDecls(
+                        'var(--ag-ui-home-logo),linear-gradient(rgb(0,0,0) 35%,transparent 100%)',
+                        'center,0 0',
+                        'contain,100% 100%',
+                        'no-repeat,no-repeat'
+                    ) +
+                      '-webkit-mask-composite:source-in !important;mask-composite:intersect !important;' +
+                      'mask-mode:alpha,alpha !important;'
+                    : maskDecls('var(--ag-ui-home-logo)', 'center', 'contain', 'no-repeat') +
+                      '-webkit-mask-composite:add !important;mask-composite:add !important;' +
+                      'mask-mode:alpha !important;';
+                rules.push(
+                    homeSel + ',.dark ' + homeSel + ' { width:' + homeLogoSize + 'px !important;height:' + homeLogoSize + 'px !important;' +
+                    'opacity:' + (homeLogoOpacity / 100) + ' !important;background-color:currentColor !important;' +
+                    maskPart + ' }'
+                );
+                rules.push(homeSel + ' > * { display:none !important; }');
+            } else {
+                const decls = [];
+                if (homeLogoSize !== 112) decls.push('width:' + homeLogoSize + 'px !important;height:' + homeLogoSize + 'px !important;');
+                if (homeLogoOpacity !== 20) decls.push('opacity:' + (homeLogoOpacity / 100) + ' !important;');
+                if (!homeLogoMask) decls.push('-webkit-mask-image:none !important;mask-image:none !important;');
+                if (decls.length > 0) {
+                    rules.push(homeSel + ',.dark ' + homeSel + ' { ' + decls.join('') + ' }');
+                }
+            }
+            return rules.join('');
+        };
+
         return {
             normalizeColor,
             computeSurfaceState,
@@ -225,6 +286,7 @@ export function installWallpaper(payload = {}) {
             computeClipInsets,
             computeBrowserHoleClipPath,
             computeShadowOverlayRects,
+            buildBrandingCss,
         };
     };
 
@@ -240,7 +302,7 @@ export function installWallpaper(payload = {}) {
     // Antigravity main window fingerprint: top-level Electron renderer with
     // `electronNative` (titlebar overlay IPC) and `nativeStorage` (main host only).
     if (window !== window.top || !window.electronNative || !window.nativeStorage) return false;
-    const { enabled = false, css = '', image, imageHash = '', owner = '', generation = 0, surfaces = {} } = payload;
+    const { enabled = false, css = '', image, imageHash = '', owner = '', generation = 0, surfaces = {}, branding = {} } = payload;
     const key = '__antigravityUiRenderer';
     const incoming = { version, revision, owner, generation, enabled: Boolean(enabled) };
     const isCurrent = item => item?.version === version && item.revision === revision && !item.empty;
@@ -275,7 +337,12 @@ export function installWallpaper(payload = {}) {
     }
 
     const current = isCurrent(active) ? active : undefined;
-    if (css && image === undefined && imageHash && current?.imageHash !== imageHash) {
+    const needsMissingImage = target => Boolean(
+        (css && image === undefined && imageHash && target?.imageHash !== imageHash) ||
+        (branding?.appLogoImage === undefined && branding?.appLogoHash && target?.appLogoHash !== branding.appLogoHash) ||
+        (branding?.homeLogoImage === undefined && !branding?.homeLogoHidden && branding?.homeLogoHash && target?.homeLogoHash !== branding.homeLogoHash)
+    );
+    if (needsMissingImage(current)) {
         return 'NEED_IMAGE';
     }
 
@@ -290,7 +357,7 @@ export function installWallpaper(payload = {}) {
         if (postDispose) {
             if (shouldIgnoreLease(postDispose, incoming)) return 'IGNORED';
             if (!isCurrent(postDispose)) return 'IGNORED';
-            if (css && image === undefined && imageHash && postDispose.imageHash !== imageHash) {
+            if (needsMissingImage(postDispose)) {
                 return 'NEED_IMAGE';
             }
         }
@@ -311,6 +378,7 @@ export function installWallpaper(payload = {}) {
             computeClipInsets,
             computeBrowserHoleClipPath,
             computeShadowOverlayRects,
+            buildBrandingCss,
         } = createHelpers();
 
         const safeImageRe = /^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -359,10 +427,12 @@ export function installWallpaper(payload = {}) {
         const content = new CSSStyleSheet();
         shadow.adoptedStyleSheets = [content];
         const layout = new CSSStyleSheet();
-        document.adoptedStyleSheets = [...document.adoptedStyleSheets, layout];
+        const brandingSheet = new CSSStyleSheet();
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, layout, brandingSheet];
 
         let currentCss;
         let currentSurfaces;
+        let currentBrandingCss;
         let lease;
         let disposed = false;
         let bodyObserved = false;
@@ -941,70 +1011,142 @@ export function installWallpaper(payload = {}) {
         };
 
         const overviewMenuNodes = new Set();
+        const conversationPopupNodes = new Set();
+        const conversationPopupHosts = new Set();
         const observedPortalRoots = new Set();
-        const syncOverviewMenus = () => {
-            if (disposed || !document.body) return;
-            const triggers = document.querySelectorAll('[data-testid="titlebar-more-actions"]');
-            const triggerIds = new Set();
-            const controlledIds = new Set();
-            for (const trigger of triggers) {
-                if (trigger.id) triggerIds.add(trigger.id);
-                const controls = trigger.getAttribute('aria-controls');
-                if (controls) {
-                    for (const token of controls.trim().split(/\s+/)) {
-                        if (token) controlledIds.add(token);
-                    }
+        const syncAttrSet = (tracked, next, attr) => {
+            for (const prev of tracked) {
+                if (!next.has(prev)) {
+                    prev.removeAttribute(attr);
+                    tracked.delete(prev);
                 }
             }
+            for (const el of next) {
+                if (!tracked.has(el)) {
+                    el.setAttribute(attr, 'true');
+                    tracked.add(el);
+                }
+            }
+        };
+        const clearAttrSet = (tracked, attr) => {
+            for (const el of tracked) el.removeAttribute(attr);
+            tracked.clear();
+            for (const stray of document.querySelectorAll('[' + attr + ']')) {
+                stray.removeAttribute(attr);
+            }
+        };
+        const sidebarScope = ':is([data-testid="sidebar-split"],.agy-inset-shell > [data-testid="sidebar-popover-backdrop"] + [role="dialog"])';
+        const explicitConvPopupSelector = '[data-testid="conversation-navigator-card"],[data-testid="conversation-navigator-group-card"],[data-testid="sidebar-agent-hover-card"],[data-testid="conversation-hover-card-machine"],[data-testid="conversation-hover-card-kind"]';
+        const isInsideSidebarRow = el => Boolean(el && el.closest('.agy-sidebar-row,[data-sidebar-row-id]') && el.closest(sidebarScope));
+        const syncOverviewMenus = () => {
+            if (disposed || !document.body) return;
             const nextMenus = new Set();
-            if (triggerIds.size > 0 || controlledIds.size > 0) {
-                const allMenus = [...document.querySelectorAll('[role="menu"]')];
-                for (const menu of allMenus) {
-                    if (!(menu instanceof HTMLElement)) continue;
-                    const labelledBy = menu.getAttribute('aria-labelledby');
-                    if ((labelledBy && triggerIds.has(labelledBy)) || (menu.id && controlledIds.has(menu.id))) {
-                        nextMenus.add(menu);
+            const directAppMenus = document.querySelectorAll('[data-testid="app-logo-menu"], [data-testid="app-logo-menu-file-submenu"], [data-testid="app-logo-menu-zoom-submenu"]');
+            for (const menu of directAppMenus) {
+                if (menu instanceof HTMLElement) nextMenus.add(menu);
+            }
+            const allMenus = document.querySelectorAll('[role="menu"]');
+            if (allMenus.length > 0) {
+                const triggers = document.querySelectorAll('[data-testid="titlebar-more-actions"], [data-testid="app-logo-menu-trigger"]');
+                const triggerIds = new Set();
+                const controlledIds = new Set();
+                for (const trigger of triggers) {
+                    if (trigger.id) triggerIds.add(trigger.id);
+                    const controls = trigger.getAttribute('aria-controls');
+                    if (controls) {
+                        for (const token of controls.trim().split(/\s+/)) {
+                            if (token) controlledIds.add(token);
+                        }
                     }
                 }
-                let grew = nextMenus.size > 0;
-                while (grew) {
-                    grew = false;
+                if (triggerIds.size > 0 || controlledIds.size > 0 || nextMenus.size > 0) {
                     for (const menu of allMenus) {
-                        if (!(menu instanceof HTMLElement) || nextMenus.has(menu)) continue;
-                        let linked = false;
-                        for (const parentMenu of nextMenus) {
-                            if (parentMenu.contains(menu)) { linked = true; break; }
+                        if (!(menu instanceof HTMLElement)) continue;
+                        const labelledBy = menu.getAttribute('aria-labelledby');
+                        if ((labelledBy && triggerIds.has(labelledBy)) || (menu.id && controlledIds.has(menu.id))) {
+                            nextMenus.add(menu);
                         }
-                        if (!linked) {
-                            const labelledBy = menu.getAttribute('aria-labelledby');
-                            if (labelledBy) {
-                                const labelEl = document.getElementById(labelledBy);
-                                if (labelEl) {
-                                    for (const parentMenu of nextMenus) {
-                                        if (parentMenu.contains(labelEl)) { linked = true; break; }
+                    }
+                    let grew = nextMenus.size > 0;
+                    while (grew) {
+                        grew = false;
+                        for (const menu of allMenus) {
+                            if (!(menu instanceof HTMLElement) || nextMenus.has(menu)) continue;
+                            let linked = false;
+                            for (const parentMenu of nextMenus) {
+                                if (parentMenu.contains(menu)) { linked = true; break; }
+                            }
+                            if (!linked) {
+                                const labelledBy = menu.getAttribute('aria-labelledby');
+                                if (labelledBy) {
+                                    const labelEl = document.getElementById(labelledBy);
+                                    if (labelEl) {
+                                        for (const parentMenu of nextMenus) {
+                                            if (parentMenu.contains(labelEl)) { linked = true; break; }
+                                        }
                                     }
                                 }
                             }
-                        }
-                        if (linked) {
-                            nextMenus.add(menu);
-                            grew = true;
+                            if (linked) {
+                                nextMenus.add(menu);
+                                grew = true;
+                            }
                         }
                     }
                 }
             }
-            for (const prev of overviewMenuNodes) {
-                if (!nextMenus.has(prev)) {
-                    prev.removeAttribute('data-ag-ui-overview-surface');
-                    overviewMenuNodes.delete(prev);
+            syncAttrSet(overviewMenuNodes, nextMenus, 'data-ag-ui-overview-surface');
+
+            // Track sidebar conversation hover cards & conversation navigator preview cards under the unified conversation window surface.
+            const nextPopups = new Set();
+            const nextPopupHosts = new Set();
+            const allPopups = document.querySelectorAll('[data-hover-card-popup]');
+            if (allPopups.length > 0) {
+                let hasOpenSidebarRowPopup;
+                for (const popup of allPopups) {
+                    if (!(popup instanceof HTMLElement)) continue;
+                    if (popup.classList.contains('surface-opaque')) continue;
+                    let matched = Boolean(popup.querySelector(explicitConvPopupSelector));
+                    if (!matched) {
+                        const labelledBy = popup.getAttribute('aria-labelledby');
+                        if (labelledBy && isInsideSidebarRow(document.getElementById(labelledBy))) {
+                            matched = true;
+                        }
+                    }
+                    if (!matched && popup.id) {
+                        const escId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+                            ? CSS.escape(popup.id)
+                            : popup.id.replace(/["\\]/g, '\\$&');
+                        const ctrlEl = document.querySelector(sidebarScope + ' [aria-controls~="' + escId + '"]');
+                        if (ctrlEl && ctrlEl.closest('.agy-sidebar-row,[data-sidebar-row-id]')) {
+                            matched = true;
+                        }
+                    }
+                    if (!matched && popup.classList.contains('overflow-hidden') && popup.classList.contains('!p-0')) {
+                        if (hasOpenSidebarRowPopup === undefined) {
+                            hasOpenSidebarRowPopup = Boolean(document.querySelector(
+                                sidebarScope + ' :is(.agy-sidebar-row[data-popup-open],[data-sidebar-row-id][data-popup-open],[data-sidebar-row-id] [data-popup-open])'
+                            ));
+                        }
+                        if (hasOpenSidebarRowPopup) matched = true;
+                    }
+                    if (matched) {
+                        nextPopups.add(popup);
+                        const portalRoot = popup.closest('[data-base-ui-portal]');
+                        let host = popup.parentElement;
+                        if (portalRoot) {
+                            let cur = popup.parentElement;
+                            while (cur && cur.parentElement !== portalRoot) cur = cur.parentElement;
+                            if (cur instanceof HTMLElement) host = cur;
+                        }
+                        if (host instanceof HTMLElement && host !== document.body && host !== document.documentElement) {
+                            nextPopupHosts.add(host);
+                        }
+                    }
                 }
             }
-            for (const next of nextMenus) {
-                if (!overviewMenuNodes.has(next)) {
-                    next.setAttribute('data-ag-ui-overview-surface', 'true');
-                    overviewMenuNodes.add(next);
-                }
-            }
+            syncAttrSet(conversationPopupNodes, nextPopups, 'data-ag-ui-conversation-popup');
+            syncAttrSet(conversationPopupHosts, nextPopupHosts, 'data-ag-ui-conversation-popup-host');
         };
         const portalObserver = new MutationObserver(syncOverviewMenus);
         const observePortalRoots = () => {
@@ -1020,28 +1162,35 @@ export function installWallpaper(payload = {}) {
             }
         };
 
+        const isFloatingTrackNode = node => node?.nodeType === 1 && node.hasAttribute('data-overlay-scrollbar-track');
         const trackStyleObserver = new MutationObserver(scheduleFloatingSync);
         const trackObserver = new MutationObserver(records => {
+            let trackChanged = false;
             let externalChange = false;
             let addedExternal = false;
             for (const rec of records) {
                 for (const node of rec.addedNodes) {
-                    if (!isShadowOccluderNode(node)) { externalChange = true; addedExternal = true; break; }
+                    if (isShadowOccluderNode(node)) continue;
+                    if (isFloatingTrackNode(node)) { trackChanged = true; continue; }
+                    externalChange = true;
+                    addedExternal = true;
                 }
-                if (externalChange) break;
                 for (const node of rec.removedNodes) {
-                    if (!isShadowOccluderNode(node)) { externalChange = true; break; }
+                    if (isShadowOccluderNode(node)) continue;
+                    if (isFloatingTrackNode(node)) { trackChanged = true; continue; }
+                    externalChange = true;
                 }
-                if (externalChange) break;
             }
-            if (!externalChange) return;
-            if (addedExternal) {
-                shadowHostsDirty = true;
-                observePortalRoots();
+            if (!trackChanged && !externalChange) return;
+            if (externalChange) {
+                if (addedExternal) {
+                    shadowHostsDirty = true;
+                    observePortalRoots();
+                }
+                syncOverviewMenus();
+                if (hasBrowserHole()) scheduleBrowserSync();
             }
-            syncOverviewMenus();
             if (refreshFloatingTrackFlag()) scheduleFloatingSync();
-            if (hasBrowserHole()) scheduleBrowserSync();
         });
 
         const onScroll = event => {
@@ -1120,10 +1269,43 @@ export function installWallpaper(payload = {}) {
         document.addEventListener('transitionend', onTransitionEnd, { capture: true, passive: true });
         window.addEventListener('resize', onResize, { passive: true });
 
+        const TITLEBAR_SYNC_TTL = 3500;
         const refreshLease = () => {
             if (disposed) return;
             clearTimeout(lease);
             lease = setTimeout(() => { Promise.resolve(state.dispose()).catch(() => {}); }, 6500);
+        };
+        const ensureLayoutCurrent = now => {
+            const viewportChanged = Boolean(state.layout) && (state.layout.width !== window.innerWidth || state.layout.height !== window.innerHeight);
+            let layoutTargetDisconnected = false;
+            if (layoutResizeObserver) {
+                if (observedLayoutTargets.size === 0) {
+                    layoutTargetDisconnected = true;
+                } else {
+                    for (const el of observedLayoutTargets) {
+                        if (!el.isConnected) { layoutTargetDisconnected = true; break; }
+                    }
+                }
+            } else {
+                layoutTargetDisconnected = now - lastMeasureAt >= 2000;
+            }
+            if (!state.layout || layoutDirty || viewportChanged || layoutTargetDisconnected) {
+                if (viewportChanged) state.layoutVersion++;
+                state.measureLayout();
+            }
+        };
+        const prefetchTitlebarColors = (nextHasCss, now) => {
+            const needTitlebarSync = !state.titlebar || state.titlebarHasCss !== nextHasCss || now - state.titlebarAt >= TITLEBAR_SYNC_TTL;
+            if (needTitlebarSync) {
+                if (state.titlebarHasCss === nextHasCss && cachedShellColors) {
+                    state.pendingShellColors = cachedShellColors;
+                } else {
+                    cachedShellColors = shellColors();
+                    state.pendingShellColors = cachedShellColors;
+                }
+            } else {
+                state.pendingShellColors = null;
+            }
         };
 
         const state = {
@@ -1134,6 +1316,8 @@ export function installWallpaper(payload = {}) {
             empty: false,
             hasCss: false,
             imageHash: '',
+            appLogoHash: '',
+            homeLogoHash: '',
             layout: null,
             layoutVersion: 0,
             slotScanCache: null,
@@ -1174,7 +1358,14 @@ export function installWallpaper(payload = {}) {
                 state.diagnostics.layoutMeasured = Boolean(measured);
                 return measured;
             },
-            update({ css: nextCss, image: nextImage, imageHash: nextImageHash, surfaces: options } = {}) {
+            touch() {
+                refreshLease();
+                observeBody();
+                const now = Date.now();
+                ensureLayoutCurrent(now);
+                prefetchTitlebarColors(state.hasCss, now);
+            },
+            update({ css: nextCss, image: nextImage, imageHash: nextImageHash, surfaces: options, branding: nextBranding } = {}) {
                 refreshLease();
                 observeBody();
                 const now = Date.now();
@@ -1182,26 +1373,10 @@ export function installWallpaper(payload = {}) {
                 const safeHash = typeof nextImageHash === 'string' ? nextImageHash : '';
                 const nextHasCss = Boolean(safeCss);
                 // Read layout & shell colors before writing DOM/adoptedStyleSheets to avoid forced sync style recalc.
-                const viewportChanged = Boolean(state.layout) && (state.layout.width !== window.innerWidth || state.layout.height !== window.innerHeight);
-                const layoutTargetDisconnected = layoutResizeObserver
-                    ? (observedLayoutTargets.size === 0 || [...observedLayoutTargets].some(el => !el.isConnected))
-                    : (now - lastMeasureAt >= 2000);
-                if (!state.layout || layoutDirty || viewportChanged || layoutTargetDisconnected) {
-                    if (viewportChanged) state.layoutVersion++;
-                    state.measureLayout();
-                }
-                const needTitlebarSync = !state.titlebar || state.titlebarHasCss !== nextHasCss || now - state.titlebarAt >= 1000;
-                if (needTitlebarSync) {
-                    if (nextHasCss && state.titlebarHasCss === true && cachedShellColors) {
-                        state.pendingShellColors = cachedShellColors;
-                    } else {
-                        cachedShellColors = shellColors();
-                        state.pendingShellColors = cachedShellColors;
-                    }
-                } else {
-                    state.pendingShellColors = null;
-                }
+                ensureLayoutCurrent(now);
+                prefetchTitlebarColors(nextHasCss, now);
                 state.hasCss = nextHasCss;
+                const wasLayerConnected = layer.isConnected;
                 if (safeCss) {
                     if (nextImage !== undefined) {
                         if (nextImage === '') {
@@ -1240,6 +1415,7 @@ export function installWallpaper(payload = {}) {
                         syncImageAspect('');
                     }
                 }
+                const layerConnectionChanged = layer.isConnected !== wasLayerConnected;
                 const nextOptions = options && typeof options === 'object' && !Array.isArray(options) ? options : {};
                 const signature = JSON.stringify(nextOptions);
                 const surfacesChanged = signature !== currentSurfaces;
@@ -1248,7 +1424,7 @@ export function installWallpaper(payload = {}) {
                     const leftSidebar = computeSurfaceState(nextOptions, 'leftSidebar', 'var(--sidebar,var(--background,#131313))');
                     const sidebar = computeSurfaceState(nextOptions, 'sidebar', 'var(--background,#131313)');
                     const composer = computeSurfaceState(nextOptions, 'composer', 'var(--background,#131313)', borderDefault, true);
-                    const bubble = computeSurfaceState(nextOptions, 'bubble', 'var(--background,#131313)', borderDefault, true);
+                    const bubble = composer;
                     const selectedRow = computeSurfaceState(nextOptions, 'selectedRow', 'var(--sidebar,var(--background,#131313))', borderDefault, true);
                     const overview = computeSurfaceState(
                         nextOptions,
@@ -1268,14 +1444,15 @@ export function installWallpaper(payload = {}) {
                     const outerFrameShadow = border => 'box-shadow:inset 0 0 0 1px ' + border + ',inset 0 1px 2px var(--ag-ui-inset-shadow),var(--ag-ui-drop-shadow) !important;';
                     const leftDocked = '[data-testid="sidebar-split"] > :first-child:has(> .bg-sidebar,> * > .bg-sidebar,> * > * > .bg-sidebar):not(:has(> [data-peek-surface],> [data-split-sized] > [data-peek-surface]))';
                     const leftShell = ':is([data-testid="sidebar-split"] > :first-child:not(:has(> [data-peek-surface],> [data-split-sized] > [data-peek-surface])),[data-testid="sidebar-split"] [data-peek-surface="open"]) .h-full.w-full.flex.flex-col.bg-sidebar,.agy-inset-shell > [data-testid="sidebar-popover-backdrop"] + [role="dialog"]';
-                    const leftSidebarScope = ':is([data-testid="sidebar-split"],.agy-inset-shell > [data-testid="sidebar-popover-backdrop"] + [role="dialog"])';
-                    const activeSidebarRow = leftSidebarScope + ' .agy-sidebar-row:is(:hover,:focus-visible,:has(:focus-visible),:has(.agy-row-actions [aria-expanded="true"]))';
-                    const selectedSidebarRow = leftSidebarScope + ' .agy-sidebar-row[data-selected="true"]';
-                    const selectedSidebarRowHost = leftSidebarScope + ' [data-sidebar-row-id]:has(> .agy-sidebar-row[data-selected="true"],> * > .agy-sidebar-row[data-selected="true"])';
+                    const activeSidebarRow = sidebarScope + ' .agy-sidebar-row:is(:hover,:focus-visible,:has(:focus-visible),:has(.agy-row-actions [aria-expanded="true"]))';
+                    const selectedSidebarRow = sidebarScope + ' .agy-sidebar-row[data-selected="true"]';
+                    const selectedSidebarRowHost = sidebarScope + ' [data-sidebar-row-id]:has(> .agy-sidebar-row[data-selected="true"],> * > .agy-sidebar-row[data-selected="true"])';
                     const rightBody = '.agy-sheet [data-side-panel-body]:not([data-has-browser-hole="true"])';
                     const anyComposer = '[data-testid="agent-input-box"] .surface-composer';
                     const topComposer = '[data-testid="agent-input-box"] .surface-composer:has(> [data-testid="input-box-bottom-toolbar"])';
                     const baseComposer = '[data-testid="agent-input-box"] .surface-composer:not(:has(> [data-testid="input-box-bottom-toolbar"]))';
+                    const convPopupRule = suffix => '[data-ag-ui-conversation-popup="true"]' + suffix;
+                    const navPreviewPortalHost = '[data-ag-ui-conversation-popup-host="true"]';
                     const overviewHosts = '[data-testid="overview-panel-host-overlay"],[data-testid="overview-panel-host-gutter"],[data-testid="overview-panel-host-sibling"],[data-testid="battle-overview-dropdown"]';
                     // Equal (0,0,0) specificity across :root / light / dark so source order governs overrides.
                     const themeTokens =
@@ -1309,10 +1486,16 @@ export function installWallpaper(payload = {}) {
                     const bubbleRules = bubble.layered
                         ? '.agy-user-bubble-frame { position:relative !important;z-index:0 !important;padding:3px !important;border-radius:calc(var(--nux-composer-radius,20px) + 3px) !important;' + flatBg('transparent', bubble.effectiveBlur) + outerFrameShadow(bubble.outerBorder) + ' }' +
                           '.agy-user-bubble-frame::before {' + hollowRing(bubble.outerBg, '3px', -1) + ' }' +
-                          '.agy-user-bubble { border-radius:var(--nux-composer-radius,20px) !important;background:' + bubble.innerBg + ' !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;' + raisedShadow(bubble.innerRim) + ' }'
+                          '.agy-user-bubble { border-radius:var(--nux-composer-radius,20px) !important;background:' + bubble.innerBg + ' !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;' + raisedShadow(bubble.innerRim) + ' }' +
+                          convPopupRule('') + ' { position:relative !important;z-index:1 !important;border-color:transparent !important;' + flatBg('transparent', bubble.effectiveBlur) + outerFrameShadow(bubble.outerBorder) + ' }' +
+                          convPopupRule('::after') + ' {' + hollowRing(bubble.outerBg, '3px', -2) + ' }' +
+                          convPopupRule('::before') + ' { content:"" !important;position:absolute !important;inset:3px !important;z-index:-1 !important;pointer-events:none !important;border-radius:13px !important;background:' + bubble.innerBg + ' !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;' + raisedShadow(bubble.innerRim) + ' }' +
+                          convPopupRule('.rounded-xl::before') + ' { border-radius:9px !important; }'
                         : '.agy-user-bubble-frame::before { content:none !important; }' +
                           '.agy-user-bubble-frame { background:transparent !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;box-shadow:inset 0 0 0 1px ' + bubble.outerBorder + ' !important; }' +
-                          '.agy-user-bubble {' + flatBg(bubble.innerBg, bubble.effectiveBlur) + 'box-shadow:none !important; }';
+                          '.agy-user-bubble {' + flatBg(bubble.innerBg, bubble.effectiveBlur) + 'box-shadow:none !important; }' +
+                          convPopupRule('') + ' { position:relative !important;z-index:1 !important;border-color:transparent !important;' + flatBg(bubble.innerBg, bubble.effectiveBlur) + 'box-shadow:inset 0 0 0 1px ' + bubble.outerBorder + ' !important; }' +
+                          convPopupRule('::before') + ',' + convPopupRule('::after') + ' { content:none !important; }';
                     const selectedRowRules =
                         selectedSidebarRowHost + ' { z-index:2 !important; }' +
                         selectedSidebarRow + '.py-1\\.5 { padding-top:6px !important; }' +
@@ -1327,7 +1510,7 @@ export function installWallpaper(payload = {}) {
                     const overviewSurfaceStyle = flatBg(overview.innerBg, overview.effectiveBlur) + 'border-color:' + overview.outerBorder + ' !important;box-shadow:none !important;';
                     const overviewRules =
                         overviewHosts + ' { z-index:1002 !important;' + overviewSurfaceStyle + ' }' +
-                        '[data-ag-ui-overview-surface="true"] {' + overviewSurfaceStyle + ' }';
+                        '[data-ag-ui-overview-surface="true"],[data-testid="app-logo-menu"],[data-testid="app-logo-menu-file-submenu"],[data-testid="app-logo-menu-zoom-submenu"] {' + overviewSurfaceStyle + ' }';
                     layout.replaceSync(
                         themeTokens +
                         '#antigravity-ui-background { position:fixed; inset:0; z-index:1000; pointer-events:none; overflow:hidden; contain:strict; container-type:size; }' +
@@ -1355,7 +1538,7 @@ export function installWallpaper(payload = {}) {
                         (bubble.cover && bubble.effectiveBlur > 0 ? 'mask-image:none !important;-webkit-mask-image:none !important;' : '') + ' }' +
                         ':is([data-testid="side-question-tab-conversation"],[data-testid="subagent-tab-conversation"],[data-testid="conversation-view"] > .relative.min-h-0) > .absolute.bottom-0.z-10.pointer-events-none { background:none !important; }' +
                         '[data-testid="autoscroll-viewport"] ~ [data-testid="overlay-scrollbar"],[data-testid="autoscroll-viewport"] ~ .agy-scroll-bottom,[data-testid="bottom-terminal-panel-resize-handle"],body > [data-overlay-scrollbar-track]:is([style*="z-index: 51"],[style*="z-index:51"],[data-ag-ui-elevated-track="true"]) { z-index:1001 !important; }' +
-                        '[data-testid="conversation-view"] > .pointer-events-none.inset-y-0.left-0:has(> [data-testid="conversation-navigator"]),[data-testid="conversation-navigator"],[data-testid="conversation-view"] > .sticky.top-0:has([data-testid="find-bar-match-count"]),[data-main-content-body] .absolute.top-4.right-4:has(> button:is([aria-label="Close"],[aria-label="关闭"],[data-testid*="close"])),.selection-popup,[data-comment-bubble-popover="true"],[data-testid="pdf-selected-annotation-popover"],[data-testid="comment-box"].absolute { z-index:1002 !important; }' +
+                        '[data-testid="conversation-view"] > .pointer-events-none.inset-y-0.left-0:has(> [data-testid="conversation-navigator"]),[data-testid="conversation-navigator"],' + navPreviewPortalHost + ',[data-testid="conversation-view"] > .sticky.top-0:has([data-testid="find-bar-match-count"]),[data-main-content-body] .absolute.top-4.right-4:has(> button:is([aria-label="Close"],[aria-label="关闭"],[data-testid*="close"])),.selection-popup,[data-comment-bubble-popover="true"],[data-testid="pdf-selected-annotation-popover"],[data-testid="comment-box"].absolute { z-index:1002 !important; }' +
                         '[data-main-content-body] [data-split-sized]:not(:has(> [data-peek-surface])) { z-index:auto !important; }' +
                         bubbleRules +
                         selectedRowRules +
@@ -1368,10 +1551,51 @@ export function installWallpaper(payload = {}) {
                     );
                     currentSurfaces = signature;
                 }
+                const brand = nextBranding && typeof nextBranding === 'object' && !Array.isArray(nextBranding) ? nextBranding : {};
+                const syncBrandImage = (propName, hashKey, incomingImg, incomingHash) => {
+                    const safeBrandHash = typeof incomingHash === 'string' ? incomingHash : '';
+                    const rootStyle = document.documentElement?.style;
+                    if (!rootStyle) return false;
+                    if (incomingImg === '' || (typeof incomingImg !== 'string' && !safeBrandHash)) {
+                        if (state[hashKey] || rootStyle.getPropertyValue(propName)) {
+                            rootStyle.removeProperty(propName);
+                            state[hashKey] = '';
+                        }
+                        return false;
+                    }
+                    const existingUrl = rootStyle.getPropertyValue(propName);
+                    if (typeof incomingImg === 'string') {
+                        if (safeBrandHash && safeBrandHash === state[hashKey] && existingUrl) return true;
+                        if (safeImageRe.test(incomingImg)) {
+                            const nextUrl = 'url("' + incomingImg + '")';
+                            if (existingUrl !== nextUrl || safeBrandHash !== state[hashKey]) {
+                                rootStyle.setProperty(propName, nextUrl);
+                                state[hashKey] = safeBrandHash;
+                            }
+                            return true;
+                        }
+                    }
+                    return Boolean(existingUrl);
+                };
+                const hasAppLogo = syncBrandImage('--ag-ui-app-logo', 'appLogoHash', brand.appLogoImage, brand.appLogoHash);
+                const hasHomeLogo = brand.homeLogoHidden === true
+                    ? (syncBrandImage('--ag-ui-home-logo', 'homeLogoHash', '', ''), false)
+                    : syncBrandImage('--ag-ui-home-logo', 'homeLogoHash', brand.homeLogoImage, brand.homeLogoHash);
+                const nextBrandingCss = buildBrandingCss({
+                    hasAppLogo,
+                    hasHomeLogo,
+                    homeLogoHidden: brand.homeLogoHidden === true,
+                    homeLogoSize: brand.homeLogoSize,
+                    homeLogoOpacity: brand.homeLogoOpacity,
+                    homeLogoMask: brand.homeLogoMask !== false,
+                });
+                if (nextBrandingCss !== currentBrandingCss) {
+                    brandingSheet.replaceSync(nextBrandingCss);
+                    currentBrandingCss = nextBrandingCss;
+                }
                 if (surfacesChanged) syncOverviewMenus();
-                if (floatingTrackPresent) scheduleFloatingSync();
-                if (hasBrowserHole() || appliedHoleClip || occluderMirrors.length > 0) scheduleBrowserSync();
-                refreshLease();
+                if ((surfacesChanged || layerConnectionChanged) && floatingTrackPresent) scheduleFloatingSync();
+                if ((surfacesChanged || layerConnectionChanged) && (hasBrowserHole() || appliedHoleClip || occluderMirrors.length > 0)) scheduleBrowserSync();
             },
             async syncTitlebar(force = false) {
                 const prefetched = state.pendingShellColors;
@@ -1380,13 +1604,9 @@ export function installWallpaper(payload = {}) {
                 if (!force &&
                     state.titlebar &&
                     state.titlebarHasCss === state.hasCss &&
-                    now - state.titlebarAt < 1000) return;
+                    now - state.titlebarAt < TITLEBAR_SYNC_TTL) return;
                 const base = (!force && prefetched) ? prefetched : (cachedShellColors = shellColors());
                 const overlay = state.hasCss ? { color: '#00000000', symbolColor: base.symbolColor } : base;
-                if (!force &&
-                    state.titlebar?.color === overlay.color &&
-                    state.titlebar?.symbolColor === overlay.symbolColor &&
-                    now - state.titlebarAt < 1000) return;
                 const setter = window.electronNative?.setTitleBarOverlay;
                 if (typeof setter !== 'function') return;
                 await setter.call(window.electronNative, overlay);
@@ -1421,11 +1641,9 @@ export function installWallpaper(payload = {}) {
                 observedLayoutTargets.clear();
                 portalObserver.disconnect();
                 observedPortalRoots.clear();
-                for (const menu of overviewMenuNodes) menu.removeAttribute('data-ag-ui-overview-surface');
-                overviewMenuNodes.clear();
-                for (const strayMenu of document.querySelectorAll('[data-ag-ui-overview-surface]')) {
-                    strayMenu.removeAttribute('data-ag-ui-overview-surface');
-                }
+                clearAttrSet(overviewMenuNodes, 'data-ag-ui-overview-surface');
+                clearAttrSet(conversationPopupNodes, 'data-ag-ui-conversation-popup');
+                clearAttrSet(conversationPopupHosts, 'data-ag-ui-conversation-popup-host');
                 hoverCandidate = null;
                 cachedShellColors = null;
                 state.slotScanCache = null;
@@ -1452,7 +1670,9 @@ export function installWallpaper(payload = {}) {
                     frame.removeAttribute('data-ag-ui-frame-id');
                 }
                 layer.remove();
-                document.adoptedStyleSheets = document.adoptedStyleSheets.filter(sheet => sheet !== layout);
+                document.documentElement?.style?.removeProperty('--ag-ui-app-logo');
+                document.documentElement?.style?.removeProperty('--ag-ui-home-logo');
+                document.adoptedStyleSheets = document.adoptedStyleSheets.filter(sheet => sheet !== layout && sheet !== brandingSheet);
                 if (window[key] === state) delete window[key];
                 return window.electronNative?.setTitleBarOverlay?.(shellColors());
             },
@@ -1503,7 +1723,7 @@ export function installWallpaper(payload = {}) {
     try {
         activeState.owner = owner;
         activeState.generation = generation;
-        activeState.update({ css, image, imageHash, surfaces });
+        activeState.update({ css, image, imageHash, surfaces, branding });
     } catch (error) {
         if (created) await activeState.dispose?.();
         throw error;
@@ -1524,13 +1744,14 @@ export const matchesTrackGeometry = exportedHelpers.matchesTrackGeometry;
 export const computeClipInsets = exportedHelpers.computeClipInsets;
 export const computeBrowserHoleClipPath = exportedHelpers.computeBrowserHoleClipPath;
 export const computeShadowOverlayRects = exportedHelpers.computeShadowOverlayRects;
+export const buildBrandingCss = exportedHelpers.buildBrandingCss;
 
 // Self-contained surface adapter injected via CDP into right-sidebar plugin
 // iframes (Sidecar UI plugins and MCP Apps). Zero external closures so
 // installPluginPanelSurface.toString() can be evaluated directly inside OOPIFs.
 export function installPluginPanelSurface(payload = {}) {
     const version = 18;
-    const revision = 37;
+    const revision = 41;
 
     const shouldIgnoreLease = (active, incoming) => {
         if (!active) return false;
@@ -1721,14 +1942,18 @@ export function installPluginPanelSurface(payload = {}) {
             hasLargeSpreadShadow,
         } = createColorHelpers();
 
+        const SKIP_SUBTREE_TAGS = new Set([
+            'SVG', 'TEMPLATE', 'SCRIPT', 'STYLE', 'DIALOG', 'IFRAME', 'CANVAS', 'VIDEO', 'SELECT',
+            'IMG', 'INPUT', 'TEXTAREA', 'BR', 'HR', 'LINK', 'META', 'NOSCRIPT', 'OPTION', 'OPTGROUP', 'PROGRESS', 'METER',
+        ]);
+        const SKIP_SUBTREE_ROLES = new Set([
+            'dialog', 'alertdialog', 'menu', 'listbox', 'tooltip',
+        ]);
         const SKIP_TAGS = new Set([
-            'HTML', 'BODY', 'IMG', 'VIDEO', 'CANVAS', 'SVG', 'IFRAME', 'SCRIPT', 'STYLE',
-            'LINK', 'META', 'TEMPLATE', 'NOSCRIPT', 'OPTION', 'OPTGROUP', 'PROGRESS', 'METER',
-            'BUTTON', 'INPUT', 'TEXTAREA', 'SELECT', 'A', 'CODE', 'KBD', 'MARK', 'DIALOG',
+            ...SKIP_SUBTREE_TAGS, 'HTML', 'BODY', 'BUTTON', 'A', 'CODE', 'KBD', 'MARK',
         ]);
         const SKIP_ROLES = new Set([
-            'button', 'switch', 'tab', 'option', 'menuitem', 'menuitemcheckbox', 'menuitemradio',
-            'tooltip', 'dialog', 'alertdialog', 'menu', 'listbox',
+            ...SKIP_SUBTREE_ROLES, 'button', 'switch', 'tab', 'option', 'menuitem', 'menuitemcheckbox', 'menuitemradio',
         ]);
         const CARD_TAGS = new Set([
             'DIV', 'SECTION', 'ARTICLE', 'ASIDE', 'HEADER', 'FOOTER', 'MAIN', 'NAV',
@@ -1781,33 +2006,25 @@ export function installPluginPanelSurface(payload = {}) {
             }
         };
 
-        const SKIP_SUBTREE_TAGS = new Set([
-            'SVG', 'TEMPLATE', 'SCRIPT', 'STYLE', 'DIALOG', 'IFRAME', 'CANVAS', 'VIDEO', 'SELECT',
-        ]);
-        const SKIP_SUBTREE_ROLES = new Set([
-            'dialog', 'alertdialog', 'menu', 'listbox', 'tooltip',
-        ]);
-        const isSkippedSubtree = (el, passedCs = null) => {
+        const isStaticSkippedSubtree = el => {
             if (!el || el.nodeType !== 1) return true;
-            if (SKIP_SUBTREE_TAGS.has(el.tagName)) return true;
-            if (el.getAttribute('aria-modal') === 'true') return true;
+            if (SKIP_SUBTREE_TAGS.has(el.tagName) || el.getAttribute('aria-modal') === 'true') return true;
             const role = el.getAttribute('role');
-            if (role && SKIP_SUBTREE_ROLES.has(role.toLowerCase())) return true;
-            const cs = passedCs || getComputedStyle(el);
-            if (cs.position === 'fixed') {
-                const bg = parseRgba(cs.backgroundColor);
-                const zVal = Number(cs.zIndex);
-                const isBackdrop = Boolean(bg && bg.a > 0.05 && bg.a < 0.92);
-                const vw = window.innerWidth;
-                const vh = window.innerHeight;
-                const r = (vw > 0 && vh > 0) ? el.getBoundingClientRect() : null;
-                const isFullViewport = Boolean(r && r.width >= vw * 0.9 && r.height >= vh * 0.9);
-                if (isBackdrop || (!isFullViewport && (Number.isFinite(zVal) ? zVal >= 10 : true))) {
-                    return true;
-                }
-            }
-            return false;
+            return Boolean(role && SKIP_SUBTREE_ROLES.has(role.toLowerCase()));
         };
+        const isFixedOverlay = (el, cs) => {
+            if (cs.position !== 'fixed') return false;
+            const bg = parseRgba(cs.backgroundColor);
+            if (bg && bg.a > 0.05 && bg.a < 0.92) return true;
+            const zVal = Number(cs.zIndex);
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const r = (vw > 0 && vh > 0) ? el.getBoundingClientRect() : null;
+            const isFullViewport = Boolean(r && r.width >= vw * 0.9 && r.height >= vh * 0.9);
+            return !isFullViewport && (Number.isFinite(zVal) ? zVal >= 10 : true);
+        };
+        const isSkippedSubtree = (el, passedCs = null) =>
+            isStaticSkippedSubtree(el) || isFixedOverlay(el, passedCs || getComputedStyle(el));
 
         const isExcludedElement = el => {
             if (!el || el.nodeType !== 1) return true;
@@ -1881,11 +2098,10 @@ export function installPluginPanelSurface(payload = {}) {
                 const node = stack.pop();
                 if (!node || node.nodeType !== 1 || visited.has(node)) continue;
                 visited.add(node);
-                if (SKIP_SUBTREE_TAGS.has(node.tagName) || node.getAttribute('aria-modal') === 'true') continue;
-                const role = node.getAttribute('role');
-                if (role && SKIP_SUBTREE_ROLES.has(role.toLowerCase())) continue;
+                if (isStaticSkippedSubtree(node)) continue;
+                if (node.childElementCount === 0 && SKIP_TAGS.has(node.tagName)) continue;
                 const cs = getComputedStyle(node);
-                if (isSkippedSubtree(node, cs)) continue;
+                if (isFixedOverlay(node, cs)) continue;
                 budget.left--;
                 const write = collectElementWrite(node, cs);
                 if (write) writes.push(write);
@@ -1997,6 +2213,7 @@ export function installPluginPanelSurface(payload = {}) {
             sheet.disabled = false;
             state.colorScheme = effectiveColorScheme;
             state.diagnostics.scans++;
+            lastRootThemeSig = computeRootThemeSig();
             domObserver.takeRecords();
             rootObserver.takeRecords();
         };
@@ -2027,11 +2244,19 @@ export function installPluginPanelSurface(payload = {}) {
             const budget = { left: MAX_SCAN_NODES };
             const writes = [];
             const visited = new Set();
+            const skippedAncestors = new Map();
+            const isAncestorSkipped = cur => {
+                const cached = skippedAncestors.get(cur);
+                if (cached !== undefined) return cached;
+                const skipped = isSkippedSubtree(cur);
+                skippedAncestors.set(cur, skipped);
+                return skipped;
+            };
             for (const root of batch) {
                 if (!root || !root.isConnected || budget.left <= 0) continue;
                 let blocked = false;
                 for (let cur = root.parentElement; cur && cur !== document.body; cur = cur.parentElement) {
-                    if (isSkippedSubtree(cur)) { blocked = true; break; }
+                    if (isAncestorSkipped(cur)) { blocked = true; break; }
                 }
                 if (blocked) continue;
                 walkSubtree(root, budget, writes, visited);
@@ -2053,8 +2278,48 @@ export function installPluginPanelSurface(payload = {}) {
             incrementalRaf = requestAnimationFrame(flushPendingNodes);
         };
 
-        const rootObserver = new MutationObserver(() => {
+        const rootThemeStylePropRe = /(?:bg|background|surface|card|canvas|theme|scheme|color|ink|fg|foreground|border|muted)/i;
+        const computeRootThemeSig = () => {
+            const root = document.documentElement;
+            const body = document.body;
+            const parts = [
+                root?.className ?? '',
+                root?.dataset?.theme ?? '',
+                root?.dataset?.pulseTheme ?? '',
+                root?.dataset?.colorScheme ?? '',
+                body?.className ?? '',
+                body?.dataset?.theme ?? '',
+                body?.dataset?.agyTheme ?? '',
+                body?.dataset?.pulseTheme ?? '',
+                body?.dataset?.colorScheme ?? '',
+            ];
+            const style = root?.style;
+            if (style && style.length > 0) {
+                const styleParts = [];
+                for (let i = 0; i < style.length; i++) {
+                    const prop = style[i];
+                    if (rootThemeStylePropRe.test(prop)) {
+                        styleParts.push(prop + ':' + style.getPropertyValue(prop).trim());
+                    }
+                }
+                if (styleParts.length > 0) {
+                    styleParts.sort();
+                    parts.push(styleParts.join(';'));
+                }
+            }
+            return parts.join('\0');
+        };
+        let lastRootThemeSig = computeRootThemeSig();
+
+        const rootObserver = new MutationObserver(records => {
+            const wasBodyObserved = bodyObserved;
             observeBody();
+            const hasChildList = records.some(r => r.type === 'childList');
+            const nextSig = computeRootThemeSig();
+            if (!hasChildList && wasBodyObserved === bodyObserved && nextSig === lastRootThemeSig) {
+                return;
+            }
+            lastRootThemeSig = nextSig;
             scheduleFullRescan();
         });
         const domObserver = new MutationObserver(records => {
@@ -2118,7 +2383,6 @@ export function installPluginPanelSurface(payload = {}) {
                 } else {
                     renderStylesheet();
                 }
-                refreshLease();
             },
             dispose() {
                 if (disposed) return;

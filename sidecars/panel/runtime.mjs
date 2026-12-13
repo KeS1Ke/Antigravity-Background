@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { request as httpRequest } from 'node:http';
+import { Agent as HttpAgent, request as httpRequest } from 'node:http';
 import { join } from 'node:path';
 import { installWallpaper, installPluginPanelSurface, RENDERER_VERSION, RENDERER_REVISION } from './renderer.mjs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -23,8 +23,9 @@ function getInstallPluginPanelSource() {
 }
 const RENDERER_KEY = `${RENDERER_VERSION}:${RENDERER_REVISION}`;
 const PLUGIN_HEARTBEAT_SKIP_MS = 3000;
+const NON_HOST_REPROBE_MS = 15000;
 const ATTACH_RETRY_DELAYS = [80, 120, 200, 350, 600, 1000, 1500];
-const HOST_PROBE_EXPRESSION = 'window === window.top && Boolean(window.electronNative && window.nativeStorage)';
+const HOST_PROBE_EXPRESSION = '(window === window.top && Boolean(window.electronNative && window.nativeStorage)) ? true : (document.readyState === "complete" ? "SETTLED" : "LOADING")';
 const COLLECT_PLUGIN_SLOTS_RAW =
     'const rightBody = document.querySelector(\'[data-side-panel-body]:not([data-has-browser-hole="true"])\');' +
     'const rawEntries = [];' +
@@ -75,16 +76,34 @@ const PLUGIN_SLOT_SCAN_BODY =
 const PLUGIN_SLOT_SCAN_EXPRESSION = '(() => {' + PLUGIN_SLOT_SCAN_BODY + '})()';
 const PLUGIN_SLOT_UNKNOWN_ELEMENTS_EXPRESSION = '(() => {' + COLLECT_PLUGIN_SLOTS_RAW + 'return rawEntries.filter(e => !e.frameId).map(e => e.iframe); })()';
 const PLUGIN_SLOT_ELEMENTS_EXPRESSION = '(() => {' + COLLECT_PLUGIN_SLOTS_RAW + 'return rawEntries.map(e => e.iframe); })()';
+const FAST_TOUCH_PREFIX =
+    '(async (owner, generation, scanSlots) => {' +
+    'const fail = value => ({ value, layout: null, hostColorScheme: null, pluginSlotScan: null });' +
+    'if (window !== window.top || !window.electronNative || !window.nativeStorage) return fail(false);' +
+    'const active = window.__antigravityUiRenderer;' +
+    `if (!active || active.version !== ${RENDERER_VERSION} || active.revision !== ${RENDERER_REVISION} || active.empty) return fail("NEED_FULL");` +
+    'const ag = Number.isFinite(active.generation) ? active.generation : 0;' +
+    'const ig = Number.isFinite(generation) ? generation : 0;' +
+    'if (ag !== ig ? ag > ig : String(active.owner ?? "") > String(owner ?? "")) return fail("IGNORED");' +
+    'if (String(active.owner ?? "") !== String(owner ?? "")) return fail("NEED_UPDATE");' +
+    'active.owner = owner; active.generation = generation;' +
+    'active.touch(); await active.syncTitlebar();' +
+    'const ok = window.__antigravityUiRenderer === active;' +
+    'return { value: ok ? "OK" : "IGNORED", layout: ok ? (active.layout ?? null) : null, hostColorScheme: ok ? (active.hostColorScheme ?? "dark") : null, pluginSlotScan: (ok && scanSlots) ? (() => {' + PLUGIN_SLOT_SCAN_BODY + '})() : null };' +
+    '})(';
 const FAST_EVAL_PREFIX =
     '(async (p, scanSlots) => {' +
-    'if (window !== window.top || !window.electronNative || !window.nativeStorage) return { value: false, layout: null, hostColorScheme: null, pluginSlotScan: null };' +
+    'const fail = value => ({ value, layout: null, hostColorScheme: null, pluginSlotScan: null });' +
+    'if (window !== window.top || !window.electronNative || !window.nativeStorage) return fail(false);' +
     'const active = window.__antigravityUiRenderer;' +
-    'if (!active) return { value: (p.css && p.image === undefined && p.imageHash) ? "NEED_IMAGE" : "NEED_FULL", layout: null, hostColorScheme: null, pluginSlotScan: null };' +
-    `if (active.version !== ${RENDERER_VERSION} || active.revision !== ${RENDERER_REVISION} || active.empty) return { value: "NEED_FULL", layout: null, hostColorScheme: null, pluginSlotScan: null };` +
+    'if (!active) return fail(((p.css && p.image === undefined && p.imageHash) || (p.branding?.appLogoImage === undefined && p.branding?.appLogoHash) || (p.branding?.homeLogoImage === undefined && !p.branding?.homeLogoHidden && p.branding?.homeLogoHash)) ? "NEED_IMAGE" : "NEED_FULL");' +
+    `if (active.version !== ${RENDERER_VERSION} || active.revision !== ${RENDERER_REVISION} || active.empty) return fail("NEED_FULL");` +
     'const ag = Number.isFinite(active.generation) ? active.generation : 0;' +
     'const ig = Number.isFinite(p.generation) ? p.generation : 0;' +
-    'if (ag !== ig ? ag > ig : String(active.owner ?? "") > String(p.owner ?? "")) return { value: "IGNORED", layout: null, hostColorScheme: null, pluginSlotScan: null };' +
-    'if (p.css && p.image === undefined && p.imageHash && active.imageHash !== p.imageHash) return { value: "NEED_IMAGE", layout: null, hostColorScheme: null, pluginSlotScan: null };' +
+    'if (ag !== ig ? ag > ig : String(active.owner ?? "") > String(p.owner ?? "")) return fail("IGNORED");' +
+    'if (p.css && p.image === undefined && p.imageHash && active.imageHash !== p.imageHash) return fail("NEED_IMAGE");' +
+    'if (p.branding?.appLogoImage === undefined && p.branding?.appLogoHash && active.appLogoHash !== p.branding.appLogoHash) return fail("NEED_IMAGE");' +
+    'if (p.branding?.homeLogoImage === undefined && !p.branding?.homeLogoHidden && p.branding?.homeLogoHash && active.homeLogoHash !== p.branding.homeLogoHash) return fail("NEED_IMAGE");' +
     'active.owner = p.owner; active.generation = p.generation;' +
     'active.update(p); await active.syncTitlebar();' +
     'const ok = window.__antigravityUiRenderer === active;' +
@@ -111,7 +130,7 @@ function missingPortError(message, cause) {
     return error;
 }
 
-function fetchLoopbackJson(port, pathname, timeoutMs = 2000) {
+function fetchLoopbackJson(port, pathname, timeoutMs = 2000, agent = false) {
     return new Promise((resolve, reject) => {
         let settled = false;
         const finish = (error, value) => {
@@ -126,8 +145,8 @@ function fetchLoopbackJson(port, pathname, timeoutMs = 2000) {
             port,
             path: pathname,
             method: 'GET',
-            agent: false,
-            headers: { Connection: 'close' },
+            agent,
+            ...(agent ? {} : { headers: { Connection: 'close' } }),
         }, res => {
             const status = res.statusCode || 0;
             if (status < 200 || status >= 300) {
@@ -176,7 +195,13 @@ function encodeWsFrame(opcode, payload) {
     const mask = randomBytes(4);
     mask.copy(frame, offset);
     offset += 4;
-    for (let i = 0; i < len; i++) frame[offset + i] = payload[i] ^ mask[i & 3];
+    const mask32 = mask.readUInt32LE(0);
+    const limit4 = len & ~3;
+    let i = 0;
+    for (; i < limit4; i += 4) {
+        frame.writeUInt32LE((payload.readUInt32LE(i) ^ mask32) >>> 0, offset + i);
+    }
+    for (; i < len; i++) frame[offset + i] = payload[i] ^ mask[i & 3];
     return frame;
 }
 
@@ -193,11 +218,18 @@ export class Connection {
         this.fragments = null;
         this.fragmentBytes = 0;
         this.lastImageHash = undefined;
+        this.lastAppLogoHash = undefined;
+        this.lastHomeLogoHash = undefined;
         this.lastLayout = null;
         this.hostColorScheme = 'dark';
         this.installedKey = undefined;
         this.nonHost = false;
+        this.nonHostSettled = false;
+        this.nonHostUrl = '';
+        this.nonHostCheckedAt = 0;
         this.hostVerified = false;
+        this.lastHostPayloadSig = undefined;
+        this.lastSidebarSig = undefined;
         this.pluginSlotSignature = '';
         this.rightPanelFrameIds = new Set();
         this.nonRightPanelFrameIds = new Set();
@@ -475,15 +507,27 @@ function computeSidebarPayload(surfaces) {
     };
 }
 
+function computeHostPayloadSig(payload) {
+    if (!payload?.enabled) return '';
+    const b = payload.branding && typeof payload.branding === 'object' ? payload.branding : null;
+    const brandPart = b
+        ? `${b.appLogoHash || ''}|${b.homeLogoHash || ''}|${b.homeLogoHidden ? 1 : 0}|${b.homeLogoSize ?? ''}|${b.homeLogoOpacity ?? ''}|${b.homeLogoMask !== false ? 1 : 0}`
+        : '';
+    return `${payload.css || ''}\0${payload.imageHash || ''}\0${JSON.stringify(payload.surfaces || {})}\0${brandPart}`;
+}
+
 export class WallpaperRuntime {
     constructor(profile, style, enabled, hostPort) {
         this.profile = profile;
         this.style = style;
         this.enabled = enabled;
         this.hostPort = hostPort;
+        this.httpAgent = new HttpAgent({ keepAlive: true, maxSockets: 2 });
+        this.cachedInspectorPort = 0;
         this.connections = new Map();
         this.pluginConnections = new Map();
         this.hostTargetByUrl = new Map();
+        this.targetUrlByWsUrl = new Map();
         this.exactHostPortUrls = new Set();
         this.iframeTargetsByParent = new Map();
         this.lastLayout = null;
@@ -566,41 +610,61 @@ export class WallpaperRuntime {
     }
 
     async discoverTargets() {
-        let file;
-        try {
-            file = await readFile(join(this.profile, 'DevToolsActivePort'), 'utf8');
-        } catch (error) {
-            if (error.code === 'ENOENT') {
-                throw missingPortError('未检测到 Antigravity 本地调试端口，背景暂未附加（可能未使用快捷方式启动，或客户端更新覆盖了自启开关）。', error);
-            }
-            throw error;
-        }
-        const firstLine = file.replace(/^\uFEFF/, '').split(/\r?\n/)[0]?.trim() || '';
-        const port = Number(firstLine);
-        if (!firstLine || !Number.isInteger(port) || port < 1 || port > 65535) {
-            throw missingPortError('Antigravity 本地调试端口文件无效，背景暂未附加（请尝试修复快捷方式并重启客户端）。');
-        }
+        let port = 0;
         let list;
-        try {
-            list = await fetchLoopbackJson(port, '/json/list', 2000);
-        } catch (error) {
-            if (error?.kind === 'http') {
-                throw missingPortError('Antigravity 本地调试端口响应异常（可能端口已失效或被占用），请尝试修复快捷方式并重启客户端。');
+        if (this.cachedInspectorPort > 0 && this.connections.size > 0) {
+            try {
+                const candidate = await fetchLoopbackJson(this.cachedInspectorPort, '/json/list', 2000, this.httpAgent);
+                if (Array.isArray(candidate)) {
+                    port = this.cachedInspectorPort;
+                    list = candidate;
+                } else {
+                    this.cachedInspectorPort = 0;
+                }
+            } catch {
+                this.cachedInspectorPort = 0;
             }
-            if (error?.kind === 'json') {
-                throw missingPortError('Antigravity 本地调试端口返回格式无效，请尝试修复快捷方式并重启客户端。', error.cause || error);
-            }
-            throw missingPortError('无法连接到 Antigravity 本地调试端口（可能存在残留端口文件或未使用快捷方式启动），请尝试修复快捷方式并重启客户端。', error.cause || error);
         }
-        if (!Array.isArray(list)) {
-            throw missingPortError('Antigravity 本地调试端口返回列表无效，请尝试修复快捷方式并重启客户端。');
+        if (!list) {
+            this.cachedInspectorPort = 0;
+            let file;
+            try {
+                file = await readFile(join(this.profile, 'DevToolsActivePort'), 'utf8');
+            } catch (error) {
+                if (error.code === 'ENOENT') {
+                    throw missingPortError('未检测到 Antigravity 本地调试端口，背景暂未附加（可能未使用快捷方式启动，或客户端更新覆盖了自启开关）。', error);
+                }
+                throw error;
+            }
+            const firstLine = file.replace(/^\uFEFF/, '').split(/\r?\n/)[0]?.trim() || '';
+            port = Number(firstLine);
+            if (!firstLine || !Number.isInteger(port) || port < 1 || port > 65535) {
+                throw missingPortError('Antigravity 本地调试端口文件无效，背景暂未附加（请尝试修复快捷方式并重启客户端）。');
+            }
+            try {
+                list = await fetchLoopbackJson(port, '/json/list', 2000, this.httpAgent);
+            } catch (error) {
+                if (error?.kind === 'http') {
+                    throw missingPortError('Antigravity 本地调试端口响应异常（可能端口已失效或被占用），请尝试修复快捷方式并重启客户端。');
+                }
+                if (error?.kind === 'json') {
+                    throw missingPortError('Antigravity 本地调试端口返回格式无效，请尝试修复快捷方式并重启客户端。', error.cause || error);
+                }
+                throw missingPortError('无法连接到 Antigravity 本地调试端口（可能存在残留端口文件或未使用快捷方式启动），请尝试修复快捷方式并重启客户端。', error.cause || error);
+            }
+            if (!Array.isArray(list)) {
+                throw missingPortError('Antigravity 本地调试端口返回列表无效，请尝试修复快捷方式并重启客户端。');
+            }
+            this.cachedInspectorPort = port;
         }
         const targets = list.filter(target => validTarget(target, port, this.hostPort));
         const live = new Set(targets.map(target => target.webSocketDebuggerUrl));
         const hostIds = new Set();
         this.hostTargetByUrl.clear();
+        this.targetUrlByWsUrl.clear();
         this.exactHostPortUrls.clear();
         for (const target of targets) {
+            this.targetUrlByWsUrl.set(target.webSocketDebuggerUrl, target.url || '');
             if (target.id) {
                 hostIds.add(target.id);
                 this.hostTargetByUrl.set(target.webSocketDebuggerUrl, target.id);
@@ -645,7 +709,7 @@ export class WallpaperRuntime {
             const enabled = await this.enabled();
             const style = enabled
                 ? await this.style()
-                : { enabled: false, css: '', image: '', imageHash: '', surfaces: {} };
+                : { enabled: false, css: '', image: '', imageHash: '', surfaces: {}, branding: {} };
             if (generation === this.generation || this.stopped) {
                 return { ...style, owner: this.owner, generation };
             }
@@ -658,72 +722,113 @@ export class WallpaperRuntime {
         connection.rightPanelFrameIds.clear();
         connection.nonRightPanelFrameIds.clear();
         connection.lastPluginSlotScan = null;
+        connection.lastSidebarSig = undefined;
     }
 
-    async evaluate(connection, payload, { scanSlots = false } = {}) {
-        const serializedPayload = JSON.stringify(payload);
+    clearHostCaches(connection) {
+        connection.lastHostPayloadSig = undefined;
+        connection.lastImageHash = undefined;
+        connection.lastAppLogoHash = undefined;
+        connection.lastHomeLogoHash = undefined;
+    }
+
+    markHostVerified(connection) {
+        connection.nonHost = false;
+        connection.nonHostSettled = false;
+        connection.nonHostUrl = '';
+        connection.nonHostCheckedAt = 0;
+        connection.hostVerified = true;
+    }
+
+    markNonHost(connection, settled, clearInstalled = false) {
+        connection.nonHost = true;
+        connection.nonHostSettled = settled;
+        connection.nonHostUrl = this.targetUrlByWsUrl.get(connection.url) || '';
+        connection.nonHostCheckedAt = Date.now();
+        connection.hostVerified = false;
+        if (clearInstalled) connection.installedKey = undefined;
+        this.clearHostCaches(connection);
+    }
+
+    async evaluate(connection, payload, { scanSlots = false, touchOnly = false } = {}) {
         connection.lastPluginSlotScan = null;
-        if (connection.installedKey === RENDERER_KEY && payload.enabled) {
-            const fastResult = await connection.command('Runtime.evaluate', {
-                expression: FAST_EVAL_PREFIX + serializedPayload + ',' + (scanSlots ? 'true' : 'false') + ')',
-                returnByValue: true,
-                awaitPromise: true,
-            });
-            if (fastResult.exceptionDetails) {
+        const runEval = async expression => {
+            const res = await connection.command('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+            if (res.exceptionDetails) {
                 connection.installedKey = undefined;
+                connection.lastHostPayloadSig = undefined;
                 this.resetHostPluginState(connection);
-                const detail = fastResult.exceptionDetails.exception?.description || fastResult.exceptionDetails.text || '';
+                const detail = res.exceptionDetails.exception?.description || res.exceptionDetails.text || '';
                 throw new Error(detail ? '背景样式无法应用到界面：' + detail : '背景样式无法应用到界面。');
             }
-            const fastOutcome = fastResult.result?.value;
-            const fastValue = fastOutcome && typeof fastOutcome === 'object' && Object.hasOwn(fastOutcome, 'value')
-                ? fastOutcome.value
-                : fastOutcome;
-            if (fastValue !== 'NEED_FULL') {
-                if (fastValue === 'OK' || fastValue === true) {
-                    connection.lastLayout = fastOutcome?.layout ?? null;
-                    if (fastOutcome?.hostColorScheme === 'dark' || fastOutcome?.hostColorScheme === 'light') {
-                        connection.hostColorScheme = fastOutcome.hostColorScheme;
-                    }
-                    connection.lastPluginSlotScan = fastOutcome?.pluginSlotScan ?? null;
-                } else {
-                    connection.installedKey = undefined;
-                    connection.lastLayout = null;
-                    if (fastValue === false) this.resetHostPluginState(connection);
-                }
-                return fastValue;
-            }
-            connection.installedKey = undefined;
-        }
-        const scanExpr = scanSlots ? '(ok ? (() => {' + PLUGIN_SLOT_SCAN_BODY + '})() : null)' : 'null';
-        const result = await connection.command('Runtime.evaluate', {
-            expression: '(async () => { const value = await (' + getInstallWallpaperSource() + ')(' + serializedPayload + '); const ok = value === true || value === "OK"; return { value, layout: ok ? (window.__antigravityUiRenderer?.layout ?? null) : null, hostColorScheme: ok ? (window.__antigravityUiRenderer?.hostColorScheme ?? "dark") : null, pluginSlotScan: ' + scanExpr + ' }; })()',
-            returnByValue: true,
-            awaitPromise: true,
-        });
-        if (result.exceptionDetails) {
-            connection.installedKey = undefined;
-            this.resetHostPluginState(connection);
-            const detail = result.exceptionDetails.exception?.description || result.exceptionDetails.text || '';
-            throw new Error(detail ? '背景样式无法应用到界面：' + detail : '背景样式无法应用到界面。');
-        }
-        const outcome = result.result?.value;
-        this.resetHostPluginState(connection);
-        if (outcome && typeof outcome === 'object' && Object.hasOwn(outcome, 'value')) {
-            connection.lastLayout = outcome.layout ?? null;
-            if (outcome.hostColorScheme === 'dark' || outcome.hostColorScheme === 'light') {
+            const outcome = res.result?.value;
+            const hasWrappedValue = Boolean(outcome && typeof outcome === 'object' && Object.hasOwn(outcome, 'value'));
+            return { outcome, hasWrappedValue, value: hasWrappedValue ? outcome.value : outcome };
+        };
+        const applyOutcomeMeta = outcome => {
+            connection.lastLayout = outcome?.layout ?? null;
+            if (outcome?.hostColorScheme === 'dark' || outcome?.hostColorScheme === 'light') {
                 connection.hostColorScheme = outcome.hostColorScheme;
             }
-            connection.lastPluginSlotScan = outcome.pluginSlotScan ?? null;
-            connection.installedKey = (payload.enabled && (outcome.value === true || outcome.value === 'OK')) ? RENDERER_KEY : undefined;
-            return outcome.value;
+            connection.lastPluginSlotScan = outcome?.pluginSlotScan ?? null;
+        };
+        const clearFailedEval = value => {
+            connection.installedKey = undefined;
+            connection.lastHostPayloadSig = undefined;
+            connection.lastLayout = null;
+            if (value === false) this.resetHostPluginState(connection);
+        };
+        if (touchOnly && connection.installedKey === RENDERER_KEY && payload.enabled) {
+            const { outcome, value } = await runEval(
+                FAST_TOUCH_PREFIX + JSON.stringify(payload.owner) + ',' + JSON.stringify(payload.generation) + ',' + (scanSlots ? 'true' : 'false') + ')'
+            );
+            if (value === 'OK' || value === true) {
+                applyOutcomeMeta(outcome);
+                return value;
+            }
+            if (value !== 'NEED_UPDATE' && value !== 'NEED_FULL') {
+                clearFailedEval(value);
+                return value;
+            }
+            connection.lastHostPayloadSig = undefined;
+            if (value === 'NEED_FULL') {
+                connection.installedKey = undefined;
+                if ((payload.css && payload.image === undefined && payload.imageHash) ||
+                    (payload.branding?.appLogoImage === undefined && payload.branding?.appLogoHash) ||
+                    (payload.branding?.homeLogoImage === undefined && !payload.branding?.homeLogoHidden && payload.branding?.homeLogoHash)) {
+                    return 'NEED_IMAGE';
+                }
+            }
         }
-        connection.installedKey = undefined;
-        connection.lastLayout = null;
+        const serializedPayload = JSON.stringify(payload);
+        if (connection.installedKey === RENDERER_KEY && payload.enabled) {
+            const { outcome, value } = await runEval(
+                FAST_EVAL_PREFIX + serializedPayload + ',' + (scanSlots ? 'true' : 'false') + ')'
+            );
+            if (value !== 'NEED_FULL') {
+                if (value === 'OK' || value === true) applyOutcomeMeta(outcome);
+                else clearFailedEval(value);
+                return value;
+            }
+            connection.installedKey = undefined;
+            connection.lastHostPayloadSig = undefined;
+        }
+        const scanExpr = scanSlots ? '(ok ? (() => {' + PLUGIN_SLOT_SCAN_BODY + '})() : null)' : 'null';
+        const { outcome, hasWrappedValue, value } = await runEval(
+            '(async () => { const value = await (' + getInstallWallpaperSource() + ')(' + serializedPayload + '); const ok = value === true || value === "OK"; return { value, layout: ok ? (window.__antigravityUiRenderer?.layout ?? null) : null, hostColorScheme: ok ? (window.__antigravityUiRenderer?.hostColorScheme ?? "dark") : null, pluginSlotScan: ' + scanExpr + ' }; })()'
+        );
+        this.resetHostPluginState(connection);
+        if (hasWrappedValue) {
+            applyOutcomeMeta(outcome);
+            connection.installedKey = (payload.enabled && (value === true || value === 'OK')) ? RENDERER_KEY : undefined;
+            if (!connection.installedKey) connection.lastHostPayloadSig = undefined;
+            return value;
+        }
+        clearFailedEval(undefined);
         return outcome;
     }
 
-    async send(connection, payload, { scanSlots = false } = {}) {
+    async send(connection, payload, { scanSlots = false, hostPayloadSig = '', activate = false } = {}) {
         const skipInitialProbe = !connection.hostVerified && !connection.nonHost &&
             Boolean(this.hostPort) && this.exactHostPortUrls.has(connection.url);
         if (!skipInitialProbe && (!connection.hostVerified || connection.nonHost)) {
@@ -733,21 +838,43 @@ export class WallpaperRuntime {
             });
             if (this.stopped) return {};
             if (probe.exceptionDetails || probe.result?.value !== true) {
-                connection.nonHost = true;
-                connection.hostVerified = false;
-                connection.installedKey = undefined;
-                connection.lastImageHash = undefined;
+                this.markNonHost(connection, !probe.exceptionDetails && probe.result?.value === 'SETTLED', true);
                 return { nonHost: true };
             }
-            connection.nonHost = false;
-            connection.hostVerified = true;
+            this.markHostVerified(connection);
         }
         const needImage = Boolean(payload.enabled && payload.css);
         const omitImage = !needImage || (payload.imageHash && connection.lastImageHash === payload.imageHash);
+        const branding = payload.branding && typeof payload.branding === 'object' ? payload.branding : null;
+        const needAppLogo = Boolean(payload.enabled && branding?.appLogoHash);
+        const needHomeLogo = Boolean(payload.enabled && !branding?.homeLogoHidden && branding?.homeLogoHash);
+        const omitAppLogo = !needAppLogo || connection.lastAppLogoHash === branding.appLogoHash;
+        const omitHomeLogo = !needHomeLogo || connection.lastHomeLogoHash === branding.homeLogoHash;
+        const omitAnyLogo = Boolean(branding && (omitAppLogo || omitHomeLogo));
+        const wirePayload = (omitImage || omitAnyLogo)
+            ? {
+                ...payload,
+                ...(omitImage ? { image: undefined } : {}),
+                ...(omitAnyLogo ? {
+                    branding: {
+                        ...branding,
+                        ...(omitAppLogo ? { appLogoImage: undefined } : {}),
+                        ...(omitHomeLogo ? { homeLogoImage: undefined } : {}),
+                    },
+                } : {}),
+            }
+            : payload;
+        const canTouchOnly = Boolean(
+            !activate &&
+            payload.enabled &&
+            hostPayloadSig &&
+            connection.installedKey === RENDERER_KEY &&
+            connection.lastHostPayloadSig === hostPayloadSig
+        );
         let value = await this.evaluate(
             connection,
-            omitImage ? { ...payload, image: undefined } : payload,
-            { scanSlots }
+            wirePayload,
+            { scanSlots, touchOnly: canTouchOnly }
         );
         if (this.stopped) return {};
         if (value === 'NEED_IMAGE') {
@@ -756,21 +883,21 @@ export class WallpaperRuntime {
         if (this.stopped) return {};
         if (value === 'IGNORED') {
             connection.nonHost = false;
-            connection.lastImageHash = undefined;
+            this.clearHostCaches(connection);
             return { ignored: true };
         }
         if (value !== true && value !== 'OK') {
             if (value === false) {
-                connection.nonHost = true;
-                connection.hostVerified = false;
-                connection.lastImageHash = undefined;
+                this.markNonHost(connection, false);
                 return { nonHost: true };
             }
             return {};
         }
-        connection.nonHost = false;
-        connection.hostVerified = true;
+        this.markHostVerified(connection);
+        connection.lastHostPayloadSig = payload.enabled ? hostPayloadSig : undefined;
         connection.lastImageHash = needImage ? payload.imageHash : '';
+        connection.lastAppLogoHash = needAppLogo ? branding.appLogoHash : '';
+        connection.lastHomeLogoHash = needHomeLogo ? branding.homeLogoHash : '';
         if (!payload.enabled) return { applied: true, layout: null };
         return { applied: true, layout: connection.lastLayout ?? null };
     }
@@ -819,9 +946,19 @@ export class WallpaperRuntime {
         }
     }
 
-    async resolveHostRightPanelFrames(hostConn, childTargets) {
+    async resolveHostRightPanelFrames(hostConn, childTargets, { skipSlotScan = false } = {}) {
         let scan = hostConn.lastPluginSlotScan;
         hostConn.lastPluginSlotScan = null;
+        let allKnown = true;
+        for (const targetId of childTargets.keys()) {
+            if (!hostConn.rightPanelFrameIds.has(targetId) && !hostConn.nonRightPanelFrameIds.has(targetId)) {
+                allKnown = false;
+                break;
+            }
+        }
+        if (!scan && skipSlotScan && hostConn.pluginSlotSignature && allKnown) {
+            return hostConn.rightPanelFrameIds;
+        }
         if (!scan) {
             const scanRes = await hostConn.command('Runtime.evaluate', {
                 expression: PLUGIN_SLOT_SCAN_EXPRESSION,
@@ -834,13 +971,6 @@ export class WallpaperRuntime {
         const knownEntries = Array.isArray(scan?.known) ? scan.known : [];
         const unknownFlags = Array.isArray(scan?.unknownFlags) ? scan.unknownFlags : [];
         const allFlags = Array.isArray(scan?.allFlags) ? scan.allFlags : [];
-        let allKnown = true;
-        for (const targetId of childTargets.keys()) {
-            if (!hostConn.rightPanelFrameIds.has(targetId) && !hostConn.nonRightPanelFrameIds.has(targetId)) {
-                allKnown = false;
-                break;
-            }
-        }
         if (nextSig === hostConn.pluginSlotSignature && allKnown && unknownFlags.length === 0) {
             return hostConn.rightPanelFrameIds;
         }
@@ -954,7 +1084,7 @@ export class WallpaperRuntime {
         }
     }
 
-    async syncPluginPanels(desired, hostKeys, force = false) {
+    async syncPluginPanels(desired, hostKeys, force = false, { skipSlotScan = false } = {}) {
         const sidebar = computeSidebarPayload(desired.surfaces);
         const wantActive = Boolean(desired.enabled && sidebar.alpha < 100);
         await Promise.allSettled([...hostKeys].map(async hostKey => {
@@ -1021,7 +1151,7 @@ export class WallpaperRuntime {
 
             let rightPanelFrameIds;
             try {
-                rightPanelFrameIds = await this.resolveHostRightPanelFrames(hostConn, childTargets);
+                rightPanelFrameIds = await this.resolveHostRightPanelFrames(hostConn, childTargets, { skipSlotScan });
             } catch {
                 return;
             }
@@ -1120,19 +1250,29 @@ export class WallpaperRuntime {
             let ignored = 0;
             let hadFailure = false;
             let nextLayout;
-            const applyKeys = async (keys, probeNonHost) => {
-                const wantPluginActive = Boolean(desired.enabled && computeSidebarPayload(desired.surfaces).alpha < 100);
+            const applyKeys = async (keys, probeNonHost, forceReprobeNonHost = false) => {
+                const hostPayloadSig = computeHostPayloadSig(desired);
+                const sidebar = computeSidebarPayload(desired.surfaces);
+                const wantPluginActive = Boolean(desired.enabled && sidebar.alpha < 100);
+                const sidebarSig = `${desired.enabled ? 1 : 0}:${sidebar.cover ? 1 : 0}:${sidebar.alpha}:${sidebar.blur}`;
                 const pending = [];
                 for (const key of [...keys].sort()) {
                     if (succeeded.has(key)) continue;
                     pending.push(key);
                 }
                 const layouts = new Array(pending.length).fill(null);
+                const now = Date.now();
                 await Promise.all(pending.map(async (key, index) => {
                     let connection = this.connections.get(key);
-                    if (connection?.nonHost && !probeNonHost) {
-                        succeeded.add(key);
-                        return;
+                    if (connection?.nonHost) {
+                        const targetUrl = this.targetUrlByWsUrl.get(key) || '';
+                        const urlChanged = Boolean(targetUrl && targetUrl !== connection.nonHostUrl);
+                        const canCooldown = this.health.windows > 0 && connection.nonHostSettled;
+                        const expired = !canCooldown || (now - connection.nonHostCheckedAt >= NON_HOST_REPROBE_MS);
+                        if (!forceReprobeNonHost && !urlChanged && (!probeNonHost || !expired)) {
+                            succeeded.add(key);
+                            return;
+                        }
                     }
                     try {
                         if (!connection) {
@@ -1145,9 +1285,29 @@ export class WallpaperRuntime {
                             this.connections.set(key, connection);
                         }
                         const parentId = this.hostTargetByUrl.get(key);
-                        const scanSlots = Boolean(wantPluginActive && parentId && (this.iframeTargetsByParent.get(parentId)?.size > 0));
-                        const outcome = await this.send(connection, desired, { scanSlots });
+                        const childTargets = parentId ? this.iframeTargetsByParent.get(parentId) : null;
+                        const hasChildTargets = Boolean(childTargets && childTargets.size > 0);
+                        let allChildTargetsKnown = hasChildTargets;
+                        if (hasChildTargets) {
+                            for (const targetId of childTargets.keys()) {
+                                if (!connection.rightPanelFrameIds.has(targetId) && !connection.nonRightPanelFrameIds.has(targetId)) {
+                                    allChildTargetsKnown = false;
+                                    break;
+                                }
+                            }
+                        }
+                        const skipDragSlotScan = Boolean(
+                            !discover &&
+                            activate &&
+                            connection.installedKey === RENDERER_KEY &&
+                            connection.pluginSlotSignature &&
+                            allChildTargetsKnown &&
+                            connection.lastSidebarSig === sidebarSig
+                        );
+                        const scanSlots = Boolean(wantPluginActive && hasChildTargets && !skipDragSlotScan);
+                        const outcome = await this.send(connection, desired, { scanSlots, hostPayloadSig, activate });
                         if (outcome.applied) {
+                            connection.lastSidebarSig = sidebarSig;
                             applied++;
                             appliedHosts.add(key);
                             layouts[index] = outcome.layout;
@@ -1170,7 +1330,7 @@ export class WallpaperRuntime {
                 }));
                 nextLayout ??= layouts.find(Boolean);
             };
-            await applyKeys(initialKeys, didDiscover);
+            await applyKeys(initialKeys, didDiscover, Boolean(activate && discover));
             if (this.stopped) return;
             if (!didDiscover && (hadFailure || this.connections.size === 0)) {
                 const live = await this.discoverTargets();
@@ -1191,7 +1351,9 @@ export class WallpaperRuntime {
                 ...(this.lastLayout ? { layout: this.lastLayout } : {}),
             };
             if (appliedHosts.size > 0) {
-                await this.syncPluginPanels(desired, appliedHosts, activate);
+                const forcePluginSync = Boolean(activate && discover);
+                const skipSlotScan = Boolean(!discover && activate);
+                await this.syncPluginPanels(desired, appliedHosts, forcePluginSync, { skipSlotScan });
                 if (this.stopped) return;
             }
         } catch (error) {
@@ -1240,5 +1402,7 @@ export class WallpaperRuntime {
         ]);
         this.connections.clear();
         this.pluginConnections.clear();
+        this.cachedInspectorPort = 0;
+        this.httpAgent.destroy();
     }
 }

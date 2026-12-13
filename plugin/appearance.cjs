@@ -15,7 +15,12 @@
         [prefix + 'Opacity', { label: '底色不透明度', min: 0, max: 100, value: 100, unit: '%' }],
         [prefix + 'Blur', { label: '背景模糊', min: 0, max: 30, value: 0, unit: ' px' }],
     ]));
+    const brandingControls = {
+        homeLogoSize: { label: '图标尺寸', min: 48, max: 240, value: 112, unit: ' px' },
+        homeLogoOpacity: { label: '水印不透明度', min: 5, max: 100, value: 20, unit: '%' },
+    };
     const maximumImageLength = 10 * 1024 * 1024;
+    const maximumIconImageLength = 2 * 1024 * 1024;
     const maxDimension = 2560;
     const colorKeys = [
         'composerOuterColor', 'composerInnerColor',
@@ -31,7 +36,19 @@
         'overviewCover', 'overviewOpacity', 'overviewBlur', 'overviewOuterColor', 'overviewInnerColor',
     ];
     const DATA_IMAGE_RE = /^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
-    let verifiedImage = '';
+    const verifiedImages = new Set();
+    const isVerifiedDataImage = value => {
+        if (!value) return true;
+        if (verifiedImages.has(value)) {
+            verifiedImages.delete(value);
+            verifiedImages.add(value);
+            return true;
+        }
+        if (!DATA_IMAGE_RE.test(value)) return false;
+        verifiedImages.add(value);
+        if (verifiedImages.size > 8) verifiedImages.delete(verifiedImages.values().next().value);
+        return true;
+    };
     const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
     const CSS_VAR_RE = /^var\(--[a-z0-9-]+\)$/i;
     const CSS_DATA_URL_RE = /^url\("data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}"\)$/;
@@ -56,22 +73,23 @@
     function normalize(input = {}) {
         if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('背景设置无效。');
         const syncDialogSurfaces = input.syncDialogSurfaces !== false;
-        const allowLegacyBubbleFallback = syncDialogSurfaces;
-        const options = Object.fromEntries(Object.entries({ ...controls, ...surfaceControls }).map(([key, { min, max, value }]) => {
+        const options = Object.fromEntries(Object.entries({ ...controls, ...surfaceControls, ...brandingControls }).map(([key, { min, max, value }]) => {
             const raw = input[key] !== undefined
                 ? input[key]
-                : (allowLegacyBubbleFallback && key.startsWith('composer') ? input['bubble' + key.slice('composer'.length)] : undefined);
+                : (key.startsWith('composer') ? input['bubble' + key.slice('composer'.length)] : undefined);
             return [key, Number.isFinite(raw) ? Math.min(max, Math.max(min, Math.round(raw))) : value];
         }));
         const image = input.image ?? '';
-        if (typeof image !== 'string' || image.length > maximumImageLength) {
+        if (typeof image !== 'string' || image.length > maximumImageLength || !isVerifiedDataImage(image)) {
             throw new Error('背景图片无效或压缩后仍过大。');
         }
-        if (image !== verifiedImage) {
-            if (image && !DATA_IMAGE_RE.test(image)) {
-                throw new Error('背景图片无效或压缩后仍过大。');
-            }
-            verifiedImage = image;
+        const appLogoImage = input.appLogoImage ?? '';
+        if (typeof appLogoImage !== 'string' || appLogoImage.length > maximumIconImageLength || !isVerifiedDataImage(appLogoImage)) {
+            throw new Error('左上角自定义图标无效或体积过大。');
+        }
+        const homeLogoImage = input.homeLogoImage ?? '';
+        if (typeof homeLogoImage !== 'string' || homeLogoImage.length > maximumIconImageLength || !isVerifiedDataImage(homeLogoImage)) {
+            throw new Error('欢迎页自定义图标无效或体积过大。');
         }
         let imageColor = '';
         if (input.imageColor !== undefined) {
@@ -88,12 +106,10 @@
         const sidebarCover = typeof input.sidebarCover === 'boolean' ? input.sidebarCover : input.sidebarTransparent !== true;
         const composerCover = typeof input.composerCover === 'boolean'
             ? input.composerCover
-            : (allowLegacyBubbleFallback && typeof input.bubbleCover === 'boolean' ? input.bubbleCover : true);
+            : (typeof input.bubbleCover === 'boolean' ? input.bubbleCover : true);
         const composerLayered = typeof input.composerLayered === 'boolean'
             ? input.composerLayered
-            : (allowLegacyBubbleFallback && typeof input.bubbleLayered === 'boolean' ? input.bubbleLayered : true);
-        const bubbleCover = typeof input.bubbleCover === 'boolean' ? input.bubbleCover : true;
-        const bubbleLayered = typeof input.bubbleLayered === 'boolean' ? input.bubbleLayered : true;
+            : (typeof input.bubbleLayered === 'boolean' ? input.bubbleLayered : true);
         const selectedRowCover = typeof input.selectedRowCover === 'boolean' ? input.selectedRowCover : true;
         const selectedRowLayered = typeof input.selectedRowLayered === 'boolean' ? input.selectedRowLayered : true;
         const colors = {};
@@ -106,7 +122,7 @@
                 colors[key] = color.toLowerCase();
                 continue;
             }
-            const legacy = allowLegacyBubbleFallback && key.startsWith('composer')
+            const legacy = key.startsWith('composer')
                 ? input['bubble' + key.slice('composer'.length)]
                 : undefined;
             colors[key] = typeof legacy === 'string' && HEX_COLOR_RE.test(legacy) ? legacy.toLowerCase() : '';
@@ -119,18 +135,20 @@
             sidebarCover,
             composerCover,
             composerLayered,
-            bubbleCover,
-            bubbleLayered,
             selectedRowCover,
             selectedRowLayered,
             overviewCover: input.overviewCover !== false,
             imageWidth,
             imageHeight,
+            appLogoImage,
+            homeLogoImage,
+            homeLogoHidden: input.homeLogoHidden === true,
+            homeLogoMask: input.homeLogoMask !== false,
         };
-        if (syncDialogSurfaces) {
-            for (const suffix of boundSuffixes) {
-                const value = normalized['composer' + suffix];
-                normalized['bubble' + suffix] = value;
+        for (const suffix of boundSuffixes) {
+            const value = normalized['composer' + suffix];
+            normalized['bubble' + suffix] = value;
+            if (syncDialogSurfaces) {
                 normalized['selectedRow' + suffix] = value;
             }
         }
@@ -143,6 +161,19 @@
     function surfaceConfig(settings) {
         if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new Error('背景设置无效。');
         return Object.fromEntries(surfaceKeys.map(key => [key, settings[key] ?? defaults[key]]));
+    }
+
+    /** Extracts monochrome brand icon settings sent to the host renderer. */
+    function brandingConfig(settings) {
+        if (!settings || typeof settings !== 'object' || Array.isArray(settings)) throw new Error('背景设置无效。');
+        return {
+            appLogoImage: settings.appLogoImage ?? defaults.appLogoImage,
+            homeLogoImage: settings.homeLogoImage ?? defaults.homeLogoImage,
+            homeLogoHidden: settings.homeLogoHidden ?? defaults.homeLogoHidden,
+            homeLogoSize: settings.homeLogoSize ?? defaults.homeLogoSize,
+            homeLogoOpacity: settings.homeLogoOpacity ?? defaults.homeLogoOpacity,
+            homeLogoMask: settings.homeLogoMask ?? defaults.homeLogoMask,
+        };
     }
 
     function isSafeImageSource(source) {
@@ -302,16 +333,78 @@
         }
     }
 
+    /** Converts an RGBA pixel buffer in-place into a white monochrome alpha mask. */
+    function convertToMonochromeMaskRgba(rgba, width, height) {
+        if (!rgba || !Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+            return rgba;
+        }
+        const total = Math.min(width * height, Math.floor(rgba.length / 4));
+        if (total <= 0) return rgba;
+        let transparentCount = 0;
+        for (let i = 0; i < total; i++) {
+            if (rgba[i * 4 + 3] < 128) transparentCount++;
+        }
+        const hasAlphaBackground = transparentCount * 100 >= total * 8;
+        if (hasAlphaBackground) {
+            for (let i = 0; i < total; i++) {
+                const offset = i * 4;
+                const alpha = rgba[offset + 3];
+                rgba[offset] = 255;
+                rgba[offset + 1] = 255;
+                rgba[offset + 2] = 255;
+                rgba[offset + 3] = alpha < 8 ? 0 : alpha;
+            }
+            return rgba;
+        }
+        let borderLumSum = 0;
+        let borderCount = 0;
+        const sampleBorder = (x, y) => {
+            const offset = (y * width + x) * 4;
+            if (offset + 3 >= rgba.length) return;
+            borderLumSum += 0.2126 * rgba[offset] + 0.7152 * rgba[offset + 1] + 0.0722 * rgba[offset + 2];
+            borderCount++;
+        };
+        for (let x = 0; x < width; x++) {
+            sampleBorder(x, 0);
+            if (height > 1) sampleBorder(x, height - 1);
+        }
+        for (let y = 1; y < height - 1; y++) {
+            sampleBorder(0, y);
+            if (width > 1) sampleBorder(width - 1, y);
+        }
+        const darkBackground = borderCount === 0 || (borderLumSum / borderCount) < 128;
+        const low = 24;
+        const high = 232;
+        const span = high - low;
+        for (let i = 0; i < total; i++) {
+            const offset = i * 4;
+            const lum = 0.2126 * rgba[offset] + 0.7152 * rgba[offset + 1] + 0.0722 * rgba[offset + 2];
+            const signal = darkBackground ? lum : (255 - lum);
+            let alpha;
+            if (signal <= low) alpha = 0;
+            else if (signal >= high) alpha = 255;
+            else alpha = Math.round(((signal - low) / span) * 255);
+            rgba[offset] = 255;
+            rgba[offset + 1] = 255;
+            rgba[offset + 2] = 255;
+            rgba[offset + 3] = alpha;
+        }
+        return rgba;
+    }
+
     const appearance = {
         controls,
         surfaceControls,
+        brandingControls,
         defaults,
         minScale,
         normalize,
         surfaceConfig,
+        brandingConfig,
         wallpaperStyle,
         extractBorderColor,
         extractCanvasBorderColor,
+        convertToMonochromeMaskRgba,
     };
     if (typeof module === 'object' && module && module.exports) module.exports = appearance;
     else globalThis.wallpaperAppearance = appearance;

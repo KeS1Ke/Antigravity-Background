@@ -1,7 +1,7 @@
 {
   "name": "antigravity-ui",
   "display_name": "Antigravity Background",
-  "description": "自定义壁纸、布局与深浅主题，支持左侧边栏/右侧面板透明与模糊、输入框与对话框同步分层级感与配色，以及独立的 Overview 面板定制。",
-  "version": "0.3.11",
+  "description": "自定义整窗壁纸、4 项顶层分类与深浅主题，支持左侧边栏/右侧面板/Overview 与菜单透明模糊、会话窗口与选中会话分层级感及单色图标自定义。",
+  "version": "0.3.12",
   "logo": "assets/logo.png"
 }

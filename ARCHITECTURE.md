@@ -16,7 +16,7 @@ flowchart LR
     Main -->|"按需懒加载检查与更新"| Updater["sidecars/panel/updater.mjs"]
     Updater -->|"校验与安全解包"| Archive["sidecars/panel/archive.mjs"]
     Runtime -->|"读取 DevToolsActivePort 与 127.0.0.1 CDP"| HostWin["Antigravity 宿主窗口"]
-    Runtime -->|"toString 注入与 FAST_EVAL_PREFIX"| Renderer["sidecars/panel/renderer.mjs"]
+    Runtime -->|"toString 注入、FAST_EVAL_PREFIX 与 FAST_TOUCH_PREFIX"| Renderer["sidecars/panel/renderer.mjs"]
     Renderer -->|"CSS 图层与表面样式"| HostWin
 ```
 
@@ -25,15 +25,15 @@ flowchart LR
 | 模块 | 职责与核心约束 |
 | :--- | :--- |
 | [Antigravity-UI.cmd](Antigravity-UI.cmd)、[manage.cjs](manage.cjs) | Windows 交互入口与 CLI 管理器（`install` / `uninstall` / `status`）。通过 `safeDirectory` 校验安装目标必须为真实目录（禁止 symlink/junction），维护 `config.json` 启停状态与 `antigravity-ui.install.json` 安装目录记录，并自动迁移旧版 `dist/antigravity-ui/original.json` 补丁。 |
-| [plugin/appearance.cjs](plugin/appearance.cjs) | 前后端共用的配置单一事实来源：定义配置归一化 `normalize()`、表面样式提取 `surfaceConfig()`、壁纸 CSS 生成 `wallpaperStyle()` 及边缘取色 `extractBorderColor()` / `extractCanvasBorderColor()`，并复用最近一次图片 data URL 的校验结果。 |
+| [plugin/appearance.cjs](plugin/appearance.cjs) | 前后端共用的配置单一事实来源：定义配置归一化 `normalize()`、表面样式提取 `surfaceConfig()`、图标配置提取 `brandingConfig()`、壁纸 CSS 生成 `wallpaperStyle()` 及边缘取色 `extractBorderColor()` / `extractCanvasBorderColor()`，并以 8 槽共享 LRU `Set` 缓存壁纸与两张图标的 `DATA_IMAGE_RE` 校验结果。 |
 | [plugin/persistence.cjs](plugin/persistence.cjs) | 跨重启双保险持久化共享模块：在 `resources/app.asar` 的 `dist/main.js` 注入仅限 `127.0.0.1` 的 `app.commandLine.appendSwitch` 并生成 SHA-256 备份；扫描桌面、OneDrive、开始菜单与任务栏快捷方式补齐调试参数并备份原始参数；提供 `replaceAtomic` Windows 重试。 |
-| [sidecars/panel/main.mjs](sidecars/panel/main.mjs) | Sidecar HTTP 服务入口：启动时并行检查中断更新事务、优先直连 `sidecar_sdk`（缺失时按需动态加载 [sidecars/panel/sdk.mjs](sidecars/panel/sdk.mjs)）与同步存储，确认无待恢复事务后即并发启动 `WallpaperRuntime` 与 `app.run()`；静态面板资源延迟到首次打开设置页时并行读取并缓存；通过串行请求队列 `enqueueRequest` 协调心跳、预览、保存与外部重载；按需懒加载 `updater.mjs` 与 `persistence.cjs`，并基于 `stat` 签名缓存 `config.json` 启用状态。 |
+| [sidecars/panel/main.mjs](sidecars/panel/main.mjs) | Sidecar HTTP 服务入口：启动时并行检查中断更新事务、优先直连 `sidecar_sdk`（缺失时按需动态加载 [sidecars/panel/sdk.mjs](sidecars/panel/sdk.mjs)）与同步存储，确认无待恢复事务后即并发启动 `WallpaperRuntime` 与 `app.run()`；静态面板资源延迟到首次打开设置页时并行读取并缓存；以 8 槽共享 LRU `Map` 缓存壁纸与双图标 SHA-256 摘要，支持三媒体 hash 省略请求回填（未命中返回 `409 IMAGE_CACHE_MISS`）与 `compactResponse: true` 响应省略；通过串行请求队列 `enqueueRequest` 协调心跳、预览、保存与外部重载；按需懒加载 `updater.mjs` 与 `persistence.cjs`，并基于 `stat` 签名缓存 `config.json` 启用状态。 |
 | [sidecars/panel/sdk.mjs](sidecars/panel/sdk.mjs) | Sidecar SDK 回退加载器：当直接导入 `sidecar_sdk` 模块失败时按需加载，复用同一缓冲区，以 4 MiB 分块和 64 KiB 重叠区流式扫描 `language_server.exe` 嵌入式资源，校验 `127.0.0.1` 绑定约束后按摘要缓存至数据目录 `sdk/`。 |
 | [sidecars/panel/store.mjs](sidecars/panel/store.mjs) | 配置持久化存储：通过 `SettingsStore` 串行队列执行原子写（临时文件 + Windows 退避重试重命名），按 `mtimeMs`/`ctimeMs`/`size`/`ino` 签名执行 `reloadIfChanged()` 感知外部变更，自动兼容迁移旧版 `antigravity-ui-wallpaper.json`，文件损坏时保留最近有效设置直至面板重新保存修复。 |
-| [sidecars/panel/runtime.mjs](sidecars/panel/runtime.mjs) | CDP 运行时控制器：采用纯 `node:http` 与轻量 RFC 6455 环回客户端避免冷启动加载 `undici`；按需懒序列化注入源码；读取 `DevToolsActivePort` 并过滤环回页面目标与子级插件 OOPIF 目标，按 `[80, 120, 200, 350, 600, 1000, 1500]ms` 自适应退避附加（稳态 `1500ms` 心跳）；主窗口上屏后立即发布 `health`，合并宿主插件槽位无回流签名缓存扫描与 `color-scheme` 批量回写、对稳态未变更插件 iframe 实行 3000ms 降频续租；维护宿主 `connections` 与右侧栏插件 `pluginConnections` 连接池、租约 `generation`/`owner`、250ms 窗口发现节流及 `lastImageHash` 增量传输。 |
-| [sidecars/panel/renderer.mjs](sidecars/panel/renderer.mjs) | 宿主与插件面板渲染器：`installWallpaper` 与 `installPluginPanelSurface` 均保持零外部闭包以支持 `toString()` 注入且消除顶层 `await`；采用有界子代 CSS 选择器、`contain: strict` 壁纸层、基于 `ResizeObserver` 的按需布局测量与主题色缓存消除稳态心跳强制回流；将浮动滚动条同步（含近滚动容器优先、零回流悬停候选与裁剪祖先缓存）、浏览器孔洞按需过滤/Shadow DOM 浮层遮挡代理与图片自然比例探测延后至动画帧/空闲回调；管理 `#antigravity-ui-background` 与表面样式表（含右上角 `[data-testid="titlebar-more-actions"]` 菜单及其子菜单归入 Overview 面板统一管理）、`MutationObserver` 标题栏透明度防护、`[data-browser-hole]` 隔离、真实窗口比例采样，以及右侧栏跨源插件面板（Sidecar UI / MCP App）通用表面透明化、隐藏态增量扫描暂停与 `color-scheme` 对齐。 |
+| [sidecars/panel/runtime.mjs](sidecars/panel/runtime.mjs) | CDP 运行时控制器：采用纯 `node:http` Keep-Alive `HttpAgent` 与轻量 RFC 6455（32-bit 步进异或掩码）环回客户端避免冷启动加载 `undici`；缓存有效 `DevToolsActivePort` 端口并按需懒序列化注入源码；过滤环回页面目标与子级插件 OOPIF 目标，按 `[80, 120, 200, 350, 600, 1000, 1500]ms` 自适应退避附加（稳态 `1500ms` 心跳）；稳态未变更宿主连接走 `FAST_TOUCH_PREFIX` 轻量续租，连续拖动非右侧栏参数时跳过插件 OOPIF 冗余 CDP 评估与 `scanSlots`；合并宿主插件槽位无回流签名缓存扫描与 `color-scheme` 批量回写、对稳态未变更插件 iframe 实行 3000ms 降频续租；维护宿主 `connections` 与右侧栏插件 `pluginConnections` 连接池、租约 `generation`/`owner`、250ms 窗口发现节流及三媒体 hash 增量传输。 |
+| [sidecars/panel/renderer.mjs](sidecars/panel/renderer.mjs) | 宿主与插件面板渲染器（`version = 18 / revision = 41`）：`installWallpaper` 与 `installPluginPanelSurface` 均保持零外部闭包以支持 `toString()` 注入且消除顶层 `await`；采用纯属性打标（`data-ag-ui-conversation-popup[-host]`）替代悬停弹窗无界 `:has()`、`contain: strict` 壁纸层、基于 `ResizeObserver` 的按需布局测量、`state.touch()` 轻量续租与 `3500ms` 标题栏兜底缓存消除稳态心跳强制回流；`trackObserver` 隔离纯浮动滚动条增删，将浮动滚动条同步（含近滚动容器优先、零回流悬停候选与裁剪祖先缓存）、浏览器孔洞按需过滤/Shadow DOM 浮层遮挡代理与图片自然比例探测延后至动画帧/空闲回调；管理 `#antigravity-ui-background` 与表面/图标样式表、`MutationObserver` 标题栏透明度防护、`[data-browser-hole]` 隔离、真实窗口比例采样，以及右侧栏跨源插件面板（Sidecar UI / MCP App）通用表面透明化、非主题 `html[style]` 噪声过滤、祖先缓存、隐藏态增量扫描暂停与 `color-scheme` 对齐。 |
 | [sidecars/panel/updater.mjs](sidecars/panel/updater.mjs)、[sidecars/panel/archive.mjs](sidecars/panel/archive.mjs) | GitHub 在线更新器与安全归档解包器：严格按 GitHub Release 语义化版本号（优先 ZIP + SHA-256 校验，无 ZIP 时回退 Release Tag 源码包，API 限流自动走 Release 公开页面降级）检测更新，不按 `main` 分支 git 提交推送，支持环境变量与 Windows 注册表代理回退；通过目录锁 `.antigravity-ui-update.lock` 与 `updates/tx-*` 事务备份保障失败回滚与启动自恢复；`archive.mjs` 拦截路径穿越、Windows 保留设备名并排除 `data`/`sdk` 受保护目录。 |
-| [sidecars/panel/index.html](sidecars/panel/index.html)、[sidecars/panel/styles.css](sidecars/panel/styles.css)、[sidecars/panel/app.js](sidecars/panel/app.js) | 设置页 UI 与前端交互：在入口顶部短路 Antigravity 冷启动预加载的 `0x0` / 隐藏嵌入式面板 iframe，跳过全部滑块 DOM 构建、`CSSStyleSheet`、`BroadcastChannel`、样式探测、API 请求与图片解码直至真正显示，并延后 `#drag-preview-stage` 模板克隆到打开弹窗时；宽面板左侧常驻图片预览、右侧上方提供可左右滑动的横向分类条（支持滚轮、拖拽、左右导航按钮与键盘切换）并在下方展示当前分类调整面板，窄面板改为上下排列、16ms 合帧预览、`imageHash` 省略传输、`#drag-preview-modal` 1:1 比例拖拽预览弹窗、`BroadcastChannel` 多标签页同步，以及 `MISSING_DEVTOOLS_PORT` 引导与插件更新弹窗。 |
+| [sidecars/panel/index.html](sidecars/panel/index.html)、[sidecars/panel/styles.css](sidecars/panel/styles.css)、[sidecars/panel/app.js](sidecars/panel/app.js) | 设置页 UI 与前端交互：在入口顶部短路 Antigravity 冷启动预加载的 `0x0` / 隐藏嵌入式面板 iframe，跳过全部滑块 DOM 构建、`CSSStyleSheet`、`BroadcastChannel`、样式探测、API 请求与图片解码直至真正显示，并延后 `#drag-preview-stage` 模板克隆到打开弹窗时；统一采用上方常驻图片预览（含快捷「拖拽调整」按钮）与下方 4 顶层分类（壁纸 / 侧栏 / 会话浮层 / 个性化）排版，支持选中会话同步折叠条与预览双向高亮/跳转；通过 16ms 合帧预览、`compactResponse: true` 与三媒体 hash 省略（409 自动全量重试）、渲染脏检查缓存、`blur === 0` 输出 `backdrop-filter: none`、`dragSpan` 缓存、≤512px 边缘取色与异步 `canvas.toBlob` 上传优化交互性能；同步提供 `#drag-preview-modal` 1:1 比例拖拽预览弹窗、`BroadcastChannel` 三媒体 hash 省略同步、`MISSING_DEVTOOLS_PORT` 引导与插件更新弹窗。 |
 
 ## 3. 核心状态机
 
@@ -65,7 +65,7 @@ stateDiagram-v2
     available --> checking: "POST /api/update/check (超出 5s 冷却)"
     error --> checking: "POST /api/update/check"
     checking --> current: "远端未高于本地且无需更新"
-    checking --> available: "发现新版本或新提交 (生成 15m 有效 plan)"
+    checking --> available: "发现新 Release 版本 (生成 15m 有效 plan)"
     checking --> error: "网络、校验、位置或并发错误"
     available --> installing: "POST /api/update/apply (获取目录锁并校验 plan)"
     installing --> installed: "事务写入成功并记录安装源"
@@ -82,10 +82,10 @@ stateDiagram-v2
 
 | 路由 | 职责与边界说明（详见 [sidecars/panel/main.mjs](sidecars/panel/main.mjs)） |
 | :--- | :--- |
-| `GET /api/settings` | 触发外部变更检查 `syncStore()`，返回当前活动配置（`draft \|\| store.settings`）、`hasDraft`、`imageHash` 与 `runtime` 健康状态。 |
-| `POST /api/preview` | 校验并更新内存预览草稿 `draft`；支持仅传 `imageHash`（未命中缓存返回 `409 IMAGE_CACHE_MISS`）；仅在样式变化或待刷新时触发宿主更新。 |
-| `POST /api/preview/discard` | 清空内存 `draft`，恢复 `store.settings` 对应外观并强制发现宿主窗口刷新。 |
-| `POST /api/settings` | 经 `SettingsStore.save()` 原子写入 `settings.json` 并清空 `draft`；在 `settingsError` 损坏状态下要求提交完整键集方可修复。 |
+| `GET /api/settings` | 触发外部变更检查 `syncStore()`，返回当前活动配置（`draft \|\| store.settings`）、`hasDraft`、`imageHash`、`appLogoHash`、`homeLogoHash` 与 `runtime` 健康状态。 |
+| `POST /api/preview` | 校验并更新内存预览草稿 `draft`；支持省略 `image`/`appLogoImage`/`homeLogoImage` 并传对应 hash（任一未命中缓存返回 `409 IMAGE_CACHE_MISS`）；携带 `compactResponse: true` 时响应可省略与已确认 hash 匹配的媒体字段；仅在样式变化或待刷新时触发宿主更新。 |
+| `POST /api/preview/discard` | 清空内存 `draft`，恢复 `store.settings` 对应外观并强制发现宿主窗口刷新，返回完整配置与三媒体 hash。 |
+| `POST /api/settings` | 经 `SettingsStore.save()` 原子写入 `settings.json` 并清空 `draft`；支持三媒体 hash 省略与 `compactResponse: true`；在 `settingsError` 损坏状态下要求提交完整键集方可修复。 |
 | `POST /api/repair-shortcuts` | 懒加载 [plugin/persistence.cjs](plugin/persistence.cjs)，在 Windows 上补齐快捷方式调试参数并返回 `app.asar` 自启开关状态。 |
 | `GET /api/update` | 懒加载 [sidecars/panel/updater.mjs](sidecars/panel/updater.mjs) 并返回只读公开状态（不主动发起联网请求）。 |
 | `POST /api/update/check` | 发起 GitHub 更新检查（遵循 5 秒冷却窗口与 Release 优先策略），立即返回当前状态快照。 |
@@ -110,7 +110,7 @@ stateDiagram-v2
 
 ### 5.1 关键机制与设计取舍
 
-- **CDP 增量同步与租约判优**：[sidecars/panel/runtime.mjs](sidecars/panel/runtime.mjs) 首次附加或复检非宿主目标时先以 77 字节轻量表达式探测宿主指纹（避免向非宿主页面序列化/注入完整渲染源码与大图），对已确认宿主按 `RENDERER_VERSION:RENDERER_REVISION` 复用 `FAST_EVAL_PREFIX` 并按 `lastImageHash` 省略大图，仅在目标重载返回 `'NEED_IMAGE'` 时补发完整图片。宿主侧 `shouldIgnoreLease` 按 `version > revision > generation > owner` 裁决多实例写入，确保停用（`enabled: false`）旧请求不会覆盖高代次会话。
+- **CDP 增量同步与租约判优**：[sidecars/panel/runtime.mjs](sidecars/panel/runtime.mjs) 首次附加（非精确命中 `hostPort` 目标）或复检非宿主目标时先以 79 字节轻量表达式探测宿主指纹（避免向非宿主页面序列化/注入完整渲染源码与大图）；对已确认宿主按 `RENDERER_VERSION:RENDERER_REVISION` 在配置变化时走 `FAST_EVAL_PREFIX` 并按 `lastImageHash`/`lastAppLogoHash`/`lastHomeLogoHash` 省略未变大图，稳态无变化心跳走 `FAST_TOUCH_PREFIX`（`active.touch()` 轻量续租，避免序列化整包），仅在目标重载缺失大图返回 `'NEED_IMAGE'` 时补发完整媒体。宿主侧 `shouldIgnoreLease` 按 `version > revision > generation > owner` 裁决多实例写入，确保停用（`enabled: false`）旧请求不会覆盖高代次会话。
 - **跨重启持久化与安装边界**：[plugin/persistence.cjs](plugin/persistence.cjs) 在 `app.asar` 早期入口与桌面/菜单/任务栏快捷方式双路注入仅限本机 `127.0.0.1` 的调试端口开关，既保留协议拉起与裸程序启动能力，又通过 SHA-256 备份和参数备份实现无损卸载。
 - **事务更新与目录锁**：[sidecars/panel/updater.mjs](sidecars/panel/updater.mjs) 使用目录锁（内含 `owner-<pid>-<uuid>` 标记）替代单文件锁以支持回收已退出进程残留锁；更新前将受影响文件备份至 `updates/tx-<uuid>/backup` 并写入事务日志，启动时通过 `hasPendingUpdateTx` 自动触发恢复。
 
@@ -131,7 +131,7 @@ stateDiagram-v2
 
 仓库通过 [tests/docs-sync.mjs](tests/docs-sync.mjs) 对文档与代码执行自动双向校验：
 
-1. 清单版本、Sidecar 入口及 `RENDERER_VERSION` / `RENDERER_REVISION` 与 [README.md](README.md) 一致；
+1. 清单版本、Sidecar 入口、`installPluginPanelSurface` 及 `RENDERER_VERSION` / `RENDERER_REVISION` 与 [README.md](README.md)、[README.en.md](README.en.md) 一致；
 2. [manage.cjs](manage.cjs) `runtimeFiles` 与 [sidecars/panel/archive.mjs](sidecars/panel/archive.mjs) 运行时文件清单真实存在且同步于 [README.md](README.md)；
 3. [sidecars/panel/main.mjs](sidecars/panel/main.mjs) 注册的 `/api/*` 路由与本文档路由表双向一致；
 4. 源码读取的 `AG_UI_*` / `ANTIGRAVITY_*` 环境变量与本文档环境变量表双向一致；
