@@ -395,6 +395,36 @@ try {
             return jsonResponse(400, { error: error.message });
         }
     }), 'POST');
+    app.api('/api/icons', () => enqueueRequest(async () => {
+        try {
+            return await store.listIcons();
+        } catch (error) {
+            return jsonResponse(500, { error: error.message });
+        }
+    }), 'GET');
+    app.api('/api/icons', input => enqueueRequest(async () => {
+        if (!input || typeof input !== 'object' || Array.isArray(input)) {
+            return jsonResponse(400, { error: '图标请求无效。' });
+        }
+        try {
+            const icon = await store.saveIcon(input.dataUrl, input.name);
+            const library = await store.listIcons();
+            return { icon, ...library };
+        } catch (error) {
+            return jsonResponse(400, { error: error.message });
+        }
+    }), 'POST');
+    app.api('/api/icons/delete', input => enqueueRequest(async () => {
+        if (!input || typeof input !== 'object' || Array.isArray(input) || typeof input.id !== 'string') {
+            return jsonResponse(400, { error: '图标文件名无效。' });
+        }
+        try {
+            await store.deleteIcon(input.id);
+            return await store.listIcons();
+        } catch (error) {
+            return jsonResponse(400, { error: error.message });
+        }
+    }), 'POST');
     app.api('/api/repair-shortcuts', () => enqueueRequest(async () => {
         try {
             const persistence = await loadPersistence();

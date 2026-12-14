@@ -3,7 +3,7 @@
 export function installWallpaper(payload = {}) {
     // v18 checks this protocol version before honoring another owner's lease.
     const version = 18;
-    const revision = 41;
+    const revision = 43;
 
     // -------------------------------------------------------------------------
     // Section 1: Pure helpers (kept inside installWallpaper so toString() CDP
@@ -238,7 +238,7 @@ export function installWallpaper(payload = {}) {
             if (hasAppLogo) {
                 const appSel = '[data-testid="app-logo-menu-trigger"] > svg[viewBox="0 0 180 180"]';
                 rules.push(
-                    appSel + ' { background-color:currentColor !important;' +
+                    appSel + ' { opacity:1 !important;background-color:var(--foreground,currentColor) !important;' +
                     maskDecls('var(--ag-ui-app-logo)', 'center', 'contain', 'no-repeat') +
                     'mask-mode:alpha !important; }'
                 );
@@ -1068,13 +1068,28 @@ export function installWallpaper(payload = {}) {
                         }
                     }
                     let grew = nextMenus.size > 0;
+                    const subControlledIds = new Set();
+                    const scannedControls = new Set();
                     while (grew) {
                         grew = false;
+                        for (const parentMenu of nextMenus) {
+                            if (scannedControls.has(parentMenu)) continue;
+                            scannedControls.add(parentMenu);
+                            for (const ctrl of parentMenu.querySelectorAll('[aria-controls]')) {
+                                const raw = ctrl.getAttribute('aria-controls');
+                                if (!raw) continue;
+                                for (const token of raw.trim().split(/\s+/)) {
+                                    if (token) subControlledIds.add(token);
+                                }
+                            }
+                        }
                         for (const menu of allMenus) {
                             if (!(menu instanceof HTMLElement) || nextMenus.has(menu)) continue;
-                            let linked = false;
-                            for (const parentMenu of nextMenus) {
-                                if (parentMenu.contains(menu)) { linked = true; break; }
+                            let linked = Boolean(menu.id && subControlledIds.has(menu.id));
+                            if (!linked) {
+                                for (const parentMenu of nextMenus) {
+                                    if (parentMenu.contains(menu)) { linked = true; break; }
+                                }
                             }
                             if (!linked) {
                                 const labelledBy = menu.getAttribute('aria-labelledby');
@@ -1483,18 +1498,21 @@ export function installWallpaper(payload = {}) {
                           topComposer + ' .surface-composer-card { background:transparent !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;box-shadow:none !important; }' +
                           baseComposer + ' { background:transparent !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;box-shadow:inset 0 0 0 1px ' + composer.outerBorder + ' !important; }' +
                           baseComposer + ' .surface-composer-card {' + flatBg(composer.innerBg, composer.effectiveBlur) + 'box-shadow:none !important; }';
+                    const noOverlayLag = 'transition:none !important;animation:none !important;';
                     const bubbleRules = bubble.layered
                         ? '.agy-user-bubble-frame { position:relative !important;z-index:0 !important;padding:3px !important;border-radius:calc(var(--nux-composer-radius,20px) + 3px) !important;' + flatBg('transparent', bubble.effectiveBlur) + outerFrameShadow(bubble.outerBorder) + ' }' +
                           '.agy-user-bubble-frame::before {' + hollowRing(bubble.outerBg, '3px', -1) + ' }' +
                           '.agy-user-bubble { border-radius:var(--nux-composer-radius,20px) !important;background:' + bubble.innerBg + ' !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;' + raisedShadow(bubble.innerRim) + ' }' +
-                          convPopupRule('') + ' { position:relative !important;z-index:1 !important;border-color:transparent !important;' + flatBg('transparent', bubble.effectiveBlur) + outerFrameShadow(bubble.outerBorder) + ' }' +
+                          convPopupRule('') + ' { position:relative !important;z-index:1 !important;border-color:transparent !important;' + noOverlayLag + flatBg('transparent', bubble.effectiveBlur) + outerFrameShadow(bubble.outerBorder) + ' }' +
+                          convPopupRule('[data-starting-style]') + ' { opacity:1 !important;transform:none !important; }' +
                           convPopupRule('::after') + ' {' + hollowRing(bubble.outerBg, '3px', -2) + ' }' +
                           convPopupRule('::before') + ' { content:"" !important;position:absolute !important;inset:3px !important;z-index:-1 !important;pointer-events:none !important;border-radius:13px !important;background:' + bubble.innerBg + ' !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;' + raisedShadow(bubble.innerRim) + ' }' +
                           convPopupRule('.rounded-xl::before') + ' { border-radius:9px !important; }'
                         : '.agy-user-bubble-frame::before { content:none !important; }' +
                           '.agy-user-bubble-frame { background:transparent !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;box-shadow:inset 0 0 0 1px ' + bubble.outerBorder + ' !important; }' +
                           '.agy-user-bubble {' + flatBg(bubble.innerBg, bubble.effectiveBlur) + 'box-shadow:none !important; }' +
-                          convPopupRule('') + ' { position:relative !important;z-index:1 !important;border-color:transparent !important;' + flatBg(bubble.innerBg, bubble.effectiveBlur) + 'box-shadow:inset 0 0 0 1px ' + bubble.outerBorder + ' !important; }' +
+                          convPopupRule('') + ' { position:relative !important;z-index:1 !important;border-color:transparent !important;' + noOverlayLag + flatBg(bubble.innerBg, bubble.effectiveBlur) + 'box-shadow:inset 0 0 0 1px ' + bubble.outerBorder + ' !important; }' +
+                          convPopupRule('[data-starting-style]') + ' { opacity:1 !important;transform:none !important; }' +
                           convPopupRule('::before') + ',' + convPopupRule('::after') + ' { content:none !important; }';
                     const selectedRowRules =
                         selectedSidebarRowHost + ' { z-index:2 !important; }' +
@@ -1508,9 +1526,16 @@ export function installWallpaper(payload = {}) {
                             : selectedSidebarRow + ' { position:relative !important;z-index:1 !important;border-top:0 !important;background-clip:border-box !important;--row-bg:transparent !important;' + flatBg(selectedRow.innerBg, selectedRow.effectiveBlur) + 'box-shadow:inset 0 0 0 1px ' + selectedRow.outerBorder + ' !important; }' +
                               selectedSidebarRow + '::before,' + selectedSidebarRow + '::after { content:none !important; }');
                     const overviewSurfaceStyle = flatBg(overview.innerBg, overview.effectiveBlur) + 'border-color:' + overview.outerBorder + ' !important;box-shadow:none !important;';
+                    const overviewHostSel = ':is(' + overviewHosts + ')';
+                    const overviewMenuSel = ':is([data-ag-ui-overview-surface="true"],[data-testid="app-logo-menu"],[data-testid="app-logo-menu-file-submenu"],[data-testid="app-logo-menu-zoom-submenu"])';
+                    // Disable enter opacity/transform transitions so Chromium composites backdrop-filter on frame 1 (no 150-400ms clear->blur pop-in),
+                    // and paint menu background & blur on ::before so parent [role="menu"] does not establish a Backdrop Root blocking nested Level-2/3+ submenus.
                     const overviewRules =
-                        overviewHosts + ' { z-index:1002 !important;' + overviewSurfaceStyle + ' }' +
-                        '[data-ag-ui-overview-surface="true"],[data-testid="app-logo-menu"],[data-testid="app-logo-menu-file-submenu"],[data-testid="app-logo-menu-zoom-submenu"] {' + overviewSurfaceStyle + ' }';
+                        overviewHostSel + ' { z-index:1002 !important;' + noOverlayLag + overviewSurfaceStyle + ' }' +
+                        overviewHostSel + '[data-starting-style] { opacity:1 !important;transform:none !important; }' +
+                        overviewMenuSel + ' { position:relative !important;z-index:0 !important;' + noOverlayLag + 'background:transparent !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;border-color:' + overview.outerBorder + ' !important;box-shadow:none !important; }' +
+                        overviewMenuSel + '[data-starting-style] { opacity:1 !important;transform:none !important; }' +
+                        overviewMenuSel + '::before { content:"" !important;position:absolute !important;inset:0 !important;z-index:-1 !important;pointer-events:none !important;border-radius:inherit !important;' + noOverlayLag + flatBg(overview.innerBg, overview.effectiveBlur) + ' }';
                     layout.replaceSync(
                         themeTokens +
                         '#antigravity-ui-background { position:fixed; inset:0; z-index:1000; pointer-events:none; overflow:hidden; contain:strict; container-type:size; }' +
@@ -1751,7 +1776,7 @@ export const buildBrandingCss = exportedHelpers.buildBrandingCss;
 // installPluginPanelSurface.toString() can be evaluated directly inside OOPIFs.
 export function installPluginPanelSurface(payload = {}) {
     const version = 18;
-    const revision = 41;
+    const revision = 43;
 
     const shouldIgnoreLease = (active, incoming) => {
         if (!active) return false;

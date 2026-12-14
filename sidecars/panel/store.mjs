@@ -1,7 +1,29 @@
-import { open, writeFile, mkdir, rename, rm, stat } from 'node:fs/promises';
-import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { open, writeFile, mkdir, rename, rm, stat, readdir, readFile } from 'node:fs/promises';
+import { basename, extname, join, resolve } from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
 import appearance from '../../plugin/appearance.cjs';
+
+const ICON_DATA_URL_RE = /^data:image\/(webp|png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/;
+const ICON_MIME_BY_EXT = { '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
+const ICON_EXT_BY_SUBTYPE = { png: 'png', webp: 'webp', jpeg: 'jpg' };
+const MAX_ICON_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_ICON_LIBRARY_ITEMS = 48;
+
+function sanitizeIconStem(rawName) {
+    const base = typeof rawName === 'string' ? rawName.replace(/\.[^./\\]+$/, '') : '';
+    const cleaned = base
+        .replace(/[<>:"/\\|?*\x00-\x1f]+/g, '-')
+        .replace(/\s+/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^[.\-\s]+|[.\-\s]+$/g, '')
+        .slice(0, 32);
+    return cleaned || 'icon';
+}
+
+function displayIconName(filename) {
+    const stem = filename.replace(/\.[^.]+$/, '');
+    return stem.replace(/-[0-9a-f]{12}$/i, '') || stem;
+}
 
 const RETRYABLE_RENAME_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
 
@@ -32,9 +54,11 @@ export class InvalidSettingsError extends Error {}
 export class SettingsStore {
     constructor(directory, legacyProfile) {
         this.directory = directory;
+        this.iconsDir = join(directory, 'icons');
         this.path = join(directory, 'settings.json');
         this.legacyPath = join(legacyProfile, 'antigravity-ui-wallpaper.json');
         this.queue = Promise.resolve();
+        this.iconQueue = Promise.resolve();
         this.settings = appearance.normalize();
         this.signature = undefined;
         this.failedSignature = undefined;
@@ -123,9 +147,135 @@ export class SettingsStore {
             } finally {
                 await rm(temporary, { force: true }).catch(() => {});
             }
+            const iconToBackup = settings.homeLogoImage || settings.appLogoImage;
+            if (iconToBackup) {
+                await this.saveIcon(iconToBackup, settings.homeLogoImage ? 'home-logo' : 'app-logo').catch(() => {});
+            }
             return settings;
         });
         this.queue = operation.catch(() => {});
+        return operation;
+    }
+
+    ensureIconsDir() {
+        return mkdir(this.iconsDir, { recursive: true });
+    }
+
+    listIcons() {
+        const operation = this.iconQueue.then(async () => {
+            await this.ensureIconsDir();
+            const entries = await readdir(this.iconsDir, { withFileTypes: true });
+            const items = [];
+            for (const entry of entries) {
+                if (!entry.isFile() || entry.name.startsWith('.') || entry.name.endsWith('.tmp')) continue;
+                const ext = extname(entry.name).toLowerCase();
+                const mime = ICON_MIME_BY_EXT[ext];
+                if (!mime) continue;
+                const fullPath = join(this.iconsDir, entry.name);
+                try {
+                    const info = await stat(fullPath);
+                    if (!info.isFile() || info.size <= 0 || info.size > MAX_ICON_FILE_BYTES) continue;
+                    const buffer = await readFile(fullPath);
+                    items.push({
+                        id: entry.name,
+                        name: displayIconName(entry.name),
+                        dataUrl: `data:${mime};base64,${buffer.toString('base64')}`,
+                        size: info.size,
+                        mtimeMs: Math.round(info.mtimeMs),
+                    });
+                } catch {}
+            }
+            items.sort((a, b) => b.mtimeMs - a.mtimeMs || a.id.localeCompare(b.id));
+            return {
+                directory: this.iconsDir,
+                icons: items.slice(0, MAX_ICON_LIBRARY_ITEMS),
+            };
+        });
+        this.iconQueue = operation.catch(() => {});
+        return operation;
+    }
+
+    saveIcon(dataUrl, rawName = '') {
+        const operation = this.iconQueue.then(async () => {
+            if (typeof dataUrl !== 'string' || !dataUrl || dataUrl.length > MAX_ICON_FILE_BYTES) {
+                throw new Error('图标数据无效或体积过大。');
+            }
+            const match = ICON_DATA_URL_RE.exec(dataUrl);
+            if (!match) throw new Error('图标格式无效，仅支持 PNG / JPG / WebP。');
+            const subtype = match[1];
+            const buffer = Buffer.from(match[2], 'base64');
+            if (!buffer.length || buffer.length > MAX_ICON_FILE_BYTES) {
+                throw new Error('图标文件体积无效。');
+            }
+            const hash12 = createHash('sha256').update(buffer).digest('hex').slice(0, 12);
+            await this.ensureIconsDir();
+            const existingEntries = await readdir(this.iconsDir, { withFileTypes: true });
+            for (const entry of existingEntries) {
+                if (!entry.isFile() || entry.name.startsWith('.') || entry.name.endsWith('.tmp')) continue;
+                const ext = extname(entry.name).toLowerCase();
+                const mime = ICON_MIME_BY_EXT[ext];
+                if (!mime) continue;
+                const fullPath = join(this.iconsDir, entry.name);
+                try {
+                    const info = await stat(fullPath);
+                    if (info.size !== buffer.length) continue;
+                    const existingBuf = await readFile(fullPath);
+                    if (existingBuf.equals(buffer)) {
+                        return {
+                            id: entry.name,
+                            name: displayIconName(entry.name),
+                            dataUrl: `data:${mime};base64,${existingBuf.toString('base64')}`,
+                            size: info.size,
+                            mtimeMs: Math.round(info.mtimeMs),
+                        };
+                    }
+                } catch {}
+            }
+            const ext = ICON_EXT_BY_SUBTYPE[subtype] || 'png';
+            const stem = sanitizeIconStem(rawName);
+            const filename = `${stem}-${hash12}.${ext}`;
+            const targetPath = join(this.iconsDir, filename);
+            const temporary = targetPath + '.' + randomUUID() + '.tmp';
+            try {
+                await writeFile(temporary, buffer, { flag: 'wx' });
+                await renameWithRetry(temporary, targetPath);
+            } finally {
+                await rm(temporary, { force: true }).catch(() => {});
+            }
+            const info = await stat(targetPath);
+            return {
+                id: filename,
+                name: stem,
+                dataUrl: `data:image/${subtype};base64,${buffer.toString('base64')}`,
+                size: info.size,
+                mtimeMs: Math.round(info.mtimeMs),
+            };
+        });
+        this.iconQueue = operation.catch(() => {});
+        return operation;
+    }
+
+    deleteIcon(id) {
+        const operation = this.iconQueue.then(async () => {
+            if (typeof id !== 'string' || !id || id.startsWith('.') || id !== basename(id) || /[\\/\0]/.test(id)) {
+                throw new Error('图标文件名无效。');
+            }
+            const ext = extname(id).toLowerCase();
+            if (!ICON_MIME_BY_EXT[ext]) throw new Error('图标文件名无效。');
+            const root = resolve(this.iconsDir);
+            const target = resolve(root, id);
+            if (!target.startsWith(root + '\\') && !target.startsWith(root + '/')) {
+                throw new Error('图标路径越界。');
+            }
+            try {
+                await rm(target, { force: false });
+                return true;
+            } catch (error) {
+                if (error?.code === 'ENOENT') return false;
+                throw error;
+            }
+        });
+        this.iconQueue = operation.catch(() => {});
         return operation;
     }
 }

@@ -445,5 +445,60 @@ footer { flex-shrink: 0; padding: 12px 0 14px; margin-top: 8px; background: var(
     mask-composite: intersect;
 }
 .branding-preview-lg .branding-glyph { width: 40px; height: 40px; }
+#app-logo-preview .branding-glyph { opacity: 1; }
 .branding-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .branding-actions .file-button, .branding-actions button { padding: 6px 10px; font-size: 12px; }
+.icon-library-path { margin: 0 0 8px; font-size: 10.5px; color: var(--ag-ui-muted); word-break: break-all; line-height: 1.4; }
+.icon-library-empty { margin: 0; font-size: 11px; color: var(--ag-ui-muted); line-height: 1.5; }
+.icon-library-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)); gap: 8px; }
+.icon-library-grid:empty { display: none; }
+.icon-library-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--ag-ui-border);
+    border-radius: 9px;
+    background: var(--ag-ui-surface);
+    min-width: 0;
+}
+.icon-library-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.icon-library-thumb {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 7px;
+    border: 1px solid var(--ag-ui-border);
+    background: #23252a;
+    display: grid;
+    place-items: center;
+    padding: 4px;
+    overflow: hidden;
+}
+.icon-library-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.icon-library-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 11px;
+    color: var(--ag-ui-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.icon-library-del {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--ag-ui-muted);
+    font-size: 13px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+}
+.icon-library-del:not(:disabled):hover { background: color-mix(in srgb, var(--ag-ui-danger) 18%, transparent); color: var(--ag-ui-danger); filter: none; }
+.icon-library-actions { display: flex; gap: 5px; }
+.icon-library-actions button { flex: 1; padding: 4px 6px; font-size: 11px; border-radius: 6px; }

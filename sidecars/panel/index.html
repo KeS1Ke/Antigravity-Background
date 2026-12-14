@@ -173,7 +173,7 @@
                     <div class="panel-group">
                         <div class="panel-group-header">
                             <h3 class="panel-group-title">左上角标题栏图标</h3>
-                            <span class="panel-group-hint">自动转单色透明，随主题变色</span>
+                            <span class="panel-group-hint">自动转单色透明，固定 100% 不透明度</span>
                         </div>
                         <div class="branding-row">
                             <div id="app-logo-preview" class="branding-preview" aria-label="左上角图标预览">
@@ -204,6 +204,17 @@
                             <label class="switch"><input id="home-logo-mask" type="checkbox" disabled> 保留底部渐隐水印</label>
                         </div>
                         <div id="branding-controls" class="surface-controls"></div>
+                    </div>
+                    <div class="panel-group">
+                        <div class="panel-group-header">
+                            <h3 class="panel-group-title">已存图标库</h3>
+                            <div class="panel-header-actions">
+                                <button id="icon-library-refresh" type="button" class="text-button" title="重新扫描 data/icons/ 目录">刷新</button>
+                            </div>
+                        </div>
+                        <p id="icon-library-path" class="icon-library-path" hidden></p>
+                        <div id="icon-library-grid" class="icon-library-grid" aria-label="已存个性化图标列表"></div>
+                        <p id="icon-library-empty" class="icon-library-empty">上传图标后会自动保存到 icons/ 文件夹，也可直接放入 PNG / JPG / WebP 文件后点击刷新。</p>
                     </div>
                     <div class="panel-group">
                         <div class="panel-group-header">

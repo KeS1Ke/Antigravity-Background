@@ -199,7 +199,7 @@ assert.throws(() => appearance.normalize({ overviewInnerColor: '#123' }), /é¢œè‰
     assert.equal(lightBgPixels[3], 0, 'white background must become transparent');
     assert.deepEqual([...lightBgPixels.subarray(4 * 4, 4 * 4 + 4)], [255, 255, 255, 255], 'black foreground must become opaque white');
 
-    // Pre-transparent icon preserves alpha and normalizes RGB to white
+    // Pre-transparent icon preserves alpha and normalizes RGB to white; fullOpacity boosts strokes to 255
     const alphaPixels = new Uint8ClampedArray([
         0, 0, 0, 0,
         20, 180, 90, 200,
@@ -208,10 +208,27 @@ assert.throws(() => appearance.normalize({ overviewInnerColor: '#123' }), /é¢œè‰
     assert.equal(alphaPixels[3], 0);
     assert.deepEqual([...alphaPixels.subarray(4, 8)], [255, 255, 255, 200]);
 
+    const fullOpacityAlpha = new Uint8ClampedArray([
+        0, 0, 0, 0,
+        20, 180, 90, 110,
+    ]);
+    appearance.convertToMonochromeMaskRgba(fullOpacityAlpha, 2, 1, { fullOpacity: true });
+    assert.equal(fullOpacityAlpha[3], 0);
+    assert.deepEqual([...fullOpacityAlpha.subarray(4, 8)], [255, 255, 255, 255], 'fullOpacity mode must boost translucent icon strokes to solid 255 alpha');
+
+    const fullOpacityOpaqueBg = new Uint8ClampedArray([
+        10, 10, 10, 255, 12, 12, 12, 255, 10, 10, 10, 255,
+        10, 10, 10, 255, 140, 140, 140, 255, 10, 10, 10, 255,
+        10, 10, 10, 255, 10, 10, 10, 255, 10, 10, 10, 255,
+    ]);
+    appearance.convertToMonochromeMaskRgba(fullOpacityOpaqueBg, 3, 3, { fullOpacity: true });
+    assert.equal(fullOpacityOpaqueBg[3], 0);
+    assert.deepEqual([...fullOpacityOpaqueBg.subarray(4 * 4, 4 * 4 + 4)], [255, 255, 255, 255], 'fullOpacity mode must lift mid-gray strokes on dark bg to full 255 alpha');
+
     // buildBrandingCss checks
     assert.equal(buildBrandingCss({}), '', 'default branding produces no override CSS');
     const maskedCss = buildBrandingCss({ hasAppLogo: true, hasHomeLogo: true, homeLogoSize: 128, homeLogoOpacity: 20, homeLogoMask: true });
-    assert.match(maskedCss, /\[data-testid="app-logo-menu-trigger"\] > svg\[viewBox="0 0 180 180"\]/);
+    assert.match(maskedCss, /\[data-testid="app-logo-menu-trigger"\] > svg\[viewBox="0 0 180 180"\] \{ opacity:1 !important;background-color:var\(--foreground,currentColor\) !important;/);
     assert.match(maskedCss, /background-color:currentColor !important/);
     assert.match(maskedCss, /mask-image:var\(--ag-ui-home-logo\),linear-gradient\(rgb\(0,0,0\) 35%,transparent 100%\) !important/);
     assert.match(maskedCss, /mask-composite:intersect !important/);
@@ -585,6 +602,38 @@ try {
     assert.equal('image' in compactJson.settings, false, 'compactResponse must omit confirmed image');
     assert.equal('appLogoImage' in compactJson.settings, false, 'compactResponse must omit confirmed appLogoImage');
     assert.equal('homeLogoImage' in compactJson.settings, false, 'compactResponse must omit confirmed homeLogoImage');
+
+    // Verify /api/icons library folder persistence, deduplication, path-traversal guard, and deletion
+    const iconAddRes = await fetch('http://127.0.0.1:' + webPort + '/api/icons', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-sidecar-token': 'test' },
+        body: JSON.stringify({ name: 'Luminous.jpeg', dataUrl: iconData }),
+    });
+    assert.equal(iconAddRes.status, 200);
+    const iconAddJson = await iconAddRes.json();
+    assert.ok(iconAddJson.directory.endsWith('icons'), 'Icon library must live under data/icons');
+    assert.equal(iconAddJson.icon.name, 'Luminous');
+    assert.equal(iconAddJson.icons.length, 1);
+    const iconDupRes = await fetch('http://127.0.0.1:' + webPort + '/api/icons', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-sidecar-token': 'test' },
+        body: JSON.stringify({ name: 'Luminous-copy.png', dataUrl: iconData }),
+    });
+    assert.equal(iconDupRes.status, 200);
+    assert.equal((await iconDupRes.json()).icons.length, 1, 'Duplicate icon content must deduplicate');
+    const iconBadDel = await fetch('http://127.0.0.1:' + webPort + '/api/icons/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-sidecar-token': 'test' },
+        body: JSON.stringify({ id: '../settings.json' }),
+    });
+    assert.equal(iconBadDel.status, 400, 'Icon delete must reject path traversal');
+    const iconDelRes = await fetch('http://127.0.0.1:' + webPort + '/api/icons/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-sidecar-token': 'test' },
+        body: JSON.stringify({ id: iconAddJson.icon.id }),
+    });
+    assert.equal(iconDelRes.status, 200);
+    assert.equal((await iconDelRes.json()).icons.length, 0);
 
     for (const [field, hashField] of [['appLogoImage', 'appLogoHash'], ['homeLogoImage', 'homeLogoHash']]) {
         const iconMiss = await fetch('http://127.0.0.1:' + webPort + '/api/preview', {
@@ -3270,7 +3319,10 @@ try {
             '  <div id="test-more-menu" role="menu" aria-labelledby="test-titlebar-more-trigger" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4);backdrop-filter:blur(20px)">' +
             '    <div role="menuitem">Rename</div>' +
             '    <div id="test-more-sub-trigger" role="menuitem" aria-haspopup="menu">Plugins</div>' +
-            '    <div id="test-more-nested-sub" role="menu" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">Nested Submenu</div>' +
+            '    <div id="test-more-nested-sub" role="menu" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">' +
+            '      <div role="menuitem" aria-controls="test-more-ctrl-l3">Nested Submenu</div>' +
+            '      <div id="test-more-nested-l3" role="menu" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">Level 3 Nested</div>' +
+            '    </div>' +
             '  </div>' +
             '  <div id="test-app-menu" data-testid="app-logo-menu" role="menu" aria-labelledby="test-app-logo-trigger" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4);backdrop-filter:blur(20px)">' +
             '    <div id="test-app-zoom-trigger" data-testid="app-logo-menu-zoom-trigger" role="menuitem" aria-haspopup="menu">Zoom</div>' +
@@ -3281,58 +3333,86 @@ try {
         extSubPortal.setAttribute('data-base-ui-portal', '');
         extSubPortal.innerHTML =
             '<div id="test-more-ext-sub" role="menu" aria-labelledby="test-more-sub-trigger" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">External Submenu</div>' +
+            '<div id="test-more-ctrl-l3" role="menu" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">Level 3 Controlled</div>' +
             '<div id="test-app-zoom-sub" data-testid="app-logo-menu-zoom-submenu" role="menu" aria-labelledby="test-app-zoom-trigger" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">Zoom Submenu</div>';
         document.body.append(extSubPortal);
     })()`);
-    await until(() => evaluate('document.querySelector("#test-more-menu")?.getAttribute("data-ag-ui-overview-surface") === "true" && document.querySelector("#test-more-nested-sub")?.getAttribute("data-ag-ui-overview-surface") === "true" && document.querySelector("#test-more-ext-sub")?.getAttribute("data-ag-ui-overview-surface") === "true" && document.querySelector("#test-app-menu")?.getAttribute("data-ag-ui-overview-surface") === "true" && document.querySelector("#test-app-zoom-sub")?.getAttribute("data-ag-ui-overview-surface") === "true"'), 'Top-right more-actions / top-left app menu and submenus did not receive data-ag-ui-overview-surface');
+    await until(() => evaluate('["#test-more-menu","#test-more-nested-sub","#test-more-nested-l3","#test-more-ext-sub","#test-more-ctrl-l3","#test-app-menu","#test-app-zoom-sub"].every(s => document.querySelector(s)?.getAttribute("data-ag-ui-overview-surface") === "true")'), 'Top-right more-actions / top-left app menu and Level-2/3 submenus did not receive data-ag-ui-overview-surface');
     const moreMenuChecks = await evaluate(`(() => {
         const overviewHost = document.querySelector('[data-testid="overview-panel-host-overlay"]');
-        const mainMenu = document.querySelector('#test-more-menu');
-        const nestedSub = document.querySelector('#test-more-nested-sub');
-        const extSub = document.querySelector('#test-more-ext-sub');
-        const appMenu = document.querySelector('#test-app-menu');
-        const appZoomSub = document.querySelector('#test-app-zoom-sub');
-        const unrelated = document.querySelector('#test-unrelated-menu');
         const ovCs = getComputedStyle(overviewHost);
-        const mCs = getComputedStyle(mainMenu);
-        const nCs = getComputedStyle(nestedSub);
-        const eCs = getComputedStyle(extSub);
-        const aCs = getComputedStyle(appMenu);
-        const azCs = getComputedStyle(appZoomSub);
+        const readMenu = sel => {
+            const el = document.querySelector(sel);
+            const cs = getComputedStyle(el);
+            const before = getComputedStyle(el, '::before');
+            return {
+                bg: cs.backgroundColor,
+                blur: cs.backdropFilter,
+                border: cs.borderTopColor,
+                shadow: cs.boxShadow,
+                beforeBg: before.backgroundColor,
+                beforeBlur: before.backdropFilter,
+            };
+        };
+        const unrelated = document.querySelector('#test-unrelated-menu');
         const uCs = getComputedStyle(unrelated);
         return {
             ovBg: ovCs.backgroundColor,
             ovBlur: ovCs.backdropFilter,
             ovBorder: ovCs.borderTopColor,
-            mBg: mCs.backgroundColor,
-            mBlur: mCs.backdropFilter,
-            mBorder: mCs.borderTopColor,
-            mShadow: mCs.boxShadow,
-            nBg: nCs.backgroundColor,
-            eBg: eCs.backgroundColor,
-            aBg: aCs.backgroundColor,
-            aBlur: aCs.backdropFilter,
-            aBorder: aCs.borderTopColor,
-            aShadow: aCs.boxShadow,
-            azBg: azCs.backgroundColor,
-            azShadow: azCs.boxShadow,
+            main: readMenu('#test-more-menu'),
+            nested: readMenu('#test-more-nested-sub'),
+            nestedL3: readMenu('#test-more-nested-l3'),
+            ext: readMenu('#test-more-ext-sub'),
+            ctrlL3: readMenu('#test-more-ctrl-l3'),
+            app: readMenu('#test-app-menu'),
+            appZoom: readMenu('#test-app-zoom-sub'),
             uAttr: unrelated.getAttribute('data-ag-ui-overview-surface'),
             uBg: uCs.backgroundColor,
             uShadow: uCs.boxShadow,
         };
     })()`);
-    assert.equal(moreMenuChecks.mBg, moreMenuChecks.ovBg, 'Top-right more-actions menu background must match Overview panel');
-    assert.equal(moreMenuChecks.mBlur, moreMenuChecks.ovBlur, 'Top-right more-actions menu backdrop-filter must match Overview panel');
-    assert.equal(moreMenuChecks.mBorder, moreMenuChecks.ovBorder, 'Top-right more-actions menu border color must match Overview panel');
-    assert.equal(moreMenuChecks.mShadow, 'none', 'Top-right more-actions menu must share Overview flat box-shadow: none');
-    assert.equal(moreMenuChecks.nBg, moreMenuChecks.ovBg, 'Nested submenu must match Overview panel background');
-    assert.equal(moreMenuChecks.eBg, moreMenuChecks.ovBg, 'Portal-linked submenu must match Overview panel background');
-    assert.equal(moreMenuChecks.aBg, moreMenuChecks.ovBg, 'Top-left app menu background must match Overview panel');
-    assert.equal(moreMenuChecks.aBlur, moreMenuChecks.ovBlur, 'Top-left app menu backdrop-filter must match Overview panel');
-    assert.equal(moreMenuChecks.aBorder, moreMenuChecks.ovBorder, 'Top-left app menu border color must match Overview panel');
-    assert.equal(moreMenuChecks.aShadow, 'none', 'Top-left app menu must share Overview flat box-shadow: none');
-    assert.equal(moreMenuChecks.azBg, moreMenuChecks.ovBg, 'Top-left app submenu background must match Overview panel');
-    assert.equal(moreMenuChecks.azShadow, 'none', 'Top-left app submenu must share Overview flat box-shadow: none');
+    for (const [label, item] of [
+        ['Top-right more-actions menu', moreMenuChecks.main],
+        ['Level-2 nested submenu', moreMenuChecks.nested],
+        ['Level-3 nested submenu', moreMenuChecks.nestedL3],
+        ['Portal-linked submenu', moreMenuChecks.ext],
+        ['aria-controls Level-3 submenu', moreMenuChecks.ctrlL3],
+        ['Top-left app menu', moreMenuChecks.app],
+        ['Top-left app zoom submenu', moreMenuChecks.appZoom],
+    ]) {
+        assert.equal(item.bg, 'rgba(0, 0, 0, 0)', `${label} host must stay transparent so ::before paints surface`);
+        assert.equal(item.blur, 'none', `${label} host must not set backdrop-filter directly (avoids Backdrop Root blocking child submenus)`);
+        assert.equal(item.beforeBg, moreMenuChecks.ovBg, `${label} ::before background must match Overview panel`);
+        assert.equal(item.beforeBlur, moreMenuChecks.ovBlur, `${label} ::before backdrop-filter must match Overview panel`);
+        assert.equal(item.border, moreMenuChecks.ovBorder, `${label} border color must match Overview panel`);
+        assert.equal(item.shadow, 'none', `${label} must share Overview flat box-shadow: none`);
+    }
+    const instantOverlayChecks = await evaluate(`(() => {
+        const ov = document.querySelector('[data-testid="overview-panel-host-overlay"]');
+        const menu = document.querySelector('#test-app-menu');
+        ov.setAttribute('data-starting-style', '');
+        menu.setAttribute('data-starting-style', '');
+        const ovCs = getComputedStyle(ov);
+        const menuCs = getComputedStyle(menu);
+        const res = {
+            ovTrans: ovCs.transitionDuration,
+            ovOp: ovCs.opacity,
+            ovTr: ovCs.transform,
+            menuTrans: menuCs.transitionDuration,
+            menuOp: menuCs.opacity,
+            menuTr: menuCs.transform,
+        };
+        ov.removeAttribute('data-starting-style');
+        menu.removeAttribute('data-starting-style');
+        return res;
+    })()`);
+    assert.equal(instantOverlayChecks.ovTrans, '0s', 'Overview overlay must disable enter transition for instant frame-1 blur');
+    assert.equal(instantOverlayChecks.ovOp, '1', 'Overview overlay must ignore data-starting-style opacity:0');
+    assert.equal(instantOverlayChecks.ovTr, 'none', 'Overview overlay must ignore data-starting-style transform');
+    assert.equal(instantOverlayChecks.menuTrans, '0s', 'Overview menu must disable enter transition for instant frame-1 blur');
+    assert.equal(instantOverlayChecks.menuOp, '1', 'Overview menu must ignore data-starting-style opacity:0');
+    assert.equal(instantOverlayChecks.menuTr, 'none', 'Overview menu must ignore data-starting-style transform');
     assert.equal(moreMenuChecks.uAttr, null, 'Unrelated menu must not be tagged as Overview surface');
     assert.equal(moreMenuChecks.uBg, 'rgb(18, 19, 22)', 'Unrelated menu must keep native background');
     assert.notEqual(moreMenuChecks.uShadow, 'none', 'Unrelated menu must keep native box-shadow');

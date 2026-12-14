@@ -334,12 +334,13 @@
     }
 
     /** Converts an RGBA pixel buffer in-place into a white monochrome alpha mask. */
-    function convertToMonochromeMaskRgba(rgba, width, height) {
+    function convertToMonochromeMaskRgba(rgba, width, height, options = {}) {
         if (!rgba || !Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
             return rgba;
         }
         const total = Math.min(width * height, Math.floor(rgba.length / 4));
         if (total <= 0) return rgba;
+        const fullOpacity = Boolean(options && options.fullOpacity === true);
         let transparentCount = 0;
         for (let i = 0; i < total; i++) {
             if (rgba[i * 4 + 3] < 128) transparentCount++;
@@ -348,11 +349,15 @@
         if (hasAlphaBackground) {
             for (let i = 0; i < total; i++) {
                 const offset = i * 4;
-                const alpha = rgba[offset + 3];
+                const rawAlpha = rgba[offset + 3];
+                let alpha = rawAlpha < 8 ? 0 : rawAlpha;
+                if (fullOpacity && alpha > 0) {
+                    alpha = alpha >= 72 ? 255 : Math.min(255, Math.round(((alpha - 8) / 64) * 255));
+                }
                 rgba[offset] = 255;
                 rgba[offset + 1] = 255;
                 rgba[offset + 2] = 255;
-                rgba[offset + 3] = alpha < 8 ? 0 : alpha;
+                rgba[offset + 3] = alpha;
             }
             return rgba;
         }
@@ -373,8 +378,8 @@
             if (width > 1) sampleBorder(width - 1, y);
         }
         const darkBackground = borderCount === 0 || (borderLumSum / borderCount) < 128;
-        const low = 24;
-        const high = 232;
+        const low = fullOpacity ? 16 : 24;
+        const high = fullOpacity ? 80 : 232;
         const span = high - low;
         for (let i = 0; i < total; i++) {
             const offset = i * 4;

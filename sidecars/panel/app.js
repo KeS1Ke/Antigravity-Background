@@ -228,6 +228,14 @@
     const homeLogoRemoveBtn = find('#home-logo-remove');
     const homeLogoHiddenInput = find('#home-logo-hidden');
     const homeLogoMaskInput = find('#home-logo-mask');
+    const iconLibraryPath = find('#icon-library-path');
+    const iconLibraryGrid = find('#icon-library-grid');
+    const iconLibraryEmpty = find('#icon-library-empty');
+    const iconLibraryRefreshBtn = find('#icon-library-refresh');
+    let iconLibraryLoaded = false;
+    let iconLibraryBusy = false;
+    let iconLibraryItems = [];
+    let iconLibraryDir = '';
     const syncDialogInput = find('[data-sync-dialog-surfaces]');
     const surfaceBindings = SURFACES.map(surface => ({
         ...surface,
@@ -1189,7 +1197,12 @@
                 : surface;
         }
 
-        categoryTabs.setOnChange(refreshHighlight);
+        categoryTabs.setOnChange(cat => {
+            refreshHighlight();
+            if (cat === 'personalize' && !iconLibraryLoaded && !iconLibraryBusy) {
+                void loadIconLibrary();
+            }
+        });
 
         for (const group of groups) {
             group.addEventListener('pointerenter', () => {
@@ -2071,24 +2084,168 @@
         },
     });
 
+    async function renderMonochromeIcon(source, maxSide, fullOpacity) {
+        const srcW = source.naturalWidth || source.width;
+        const srcH = source.naturalHeight || source.height;
+        const ratio = Math.min(1, maxSide / Math.max(srcW, srcH));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(srcW * ratio));
+        canvas.height = Math.max(1, Math.round(srcH * ratio));
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) throw new Error('浏览器绘图上下文不可用，无法处理图标。');
+        ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        convertToMonochromeMaskRgba(imgData.data, canvas.width, canvas.height, { fullOpacity });
+        ctx.putImageData(imgData, 0, 0);
+        return canvasToDataUrl(canvas, 'image/webp', 0.92);
+    }
+
+    function renderIconLibrary() {
+        iconLibraryRefreshBtn.disabled = busy || saving || iconLibraryBusy;
+        if (iconLibraryDir) {
+            iconLibraryPath.textContent = '存放位置：' + iconLibraryDir;
+            iconLibraryPath.hidden = false;
+        } else {
+            iconLibraryPath.hidden = true;
+        }
+        iconLibraryEmpty.hidden = iconLibraryItems.length > 0;
+        const frag = document.createDocumentFragment();
+        for (const item of iconLibraryItems) {
+            const card = document.createElement('div');
+            card.className = 'icon-library-card';
+            const top = document.createElement('div');
+            top.className = 'icon-library-top';
+            const thumb = document.createElement('span');
+            thumb.className = 'icon-library-thumb';
+            const img = document.createElement('img');
+            img.src = item.dataUrl;
+            img.alt = item.name;
+            img.decoding = 'async';
+            thumb.append(img);
+            const nameEl = document.createElement('span');
+            nameEl.className = 'icon-library-name';
+            nameEl.textContent = item.name;
+            nameEl.title = item.id;
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'icon-library-del';
+            delBtn.title = '从图标库删除';
+            delBtn.setAttribute('aria-label', '删除 ' + item.name);
+            delBtn.textContent = '×';
+            delBtn.disabled = busy || saving || iconLibraryBusy;
+            delBtn.addEventListener('click', () => { void deleteLibraryIcon(item.id); });
+            top.append(thumb, nameEl, delBtn);
+
+            const actions = document.createElement('div');
+            actions.className = 'icon-library-actions';
+            const useAppBtn = document.createElement('button');
+            useAppBtn.type = 'button';
+            useAppBtn.textContent = '左上角';
+            useAppBtn.disabled = busy || saving || iconLibraryBusy;
+            useAppBtn.addEventListener('click', () => { void applyLibraryIcon(item, 'appLogoImage'); });
+            const useHomeBtn = document.createElement('button');
+            useHomeBtn.type = 'button';
+            useHomeBtn.textContent = '中央';
+            useHomeBtn.disabled = busy || saving || iconLibraryBusy;
+            useHomeBtn.addEventListener('click', () => { void applyLibraryIcon(item, 'homeLogoImage'); });
+            actions.append(useAppBtn, useHomeBtn);
+
+            card.append(top, actions);
+            frag.append(card);
+        }
+        iconLibraryGrid.replaceChildren(frag);
+    }
+
+    function applyIconLibraryResponse(res) {
+        iconLibraryLoaded = true;
+        iconLibraryDir = typeof res?.directory === 'string' ? res.directory : '';
+        iconLibraryItems = Array.isArray(res?.icons) ? res.icons : [];
+        renderIconLibrary();
+    }
+
+    async function loadIconLibrary() {
+        if (iconLibraryBusy) return;
+        iconLibraryBusy = true;
+        renderIconLibrary();
+        try {
+            applyIconLibraryResponse(await request('GET', undefined, '/api/icons'));
+        } catch {} finally {
+            iconLibraryBusy = false;
+            renderIconLibrary();
+        }
+    }
+
+    async function applyLibraryIcon(item, targetKey) {
+        if (busy || saving || !item?.dataUrl) return;
+        busy = true;
+        render();
+        renderIconLibrary();
+        message('正在应用已存图标…');
+        let didChange = false;
+        try {
+            const img = new Image();
+            await new Promise((res, rej) => {
+                img.onload = res;
+                img.onerror = () => rej(new Error('无法读取已存图标。'));
+                img.src = item.dataUrl;
+            });
+            const isApp = targetKey === 'appLogoImage';
+            const nextIcon = await renderMonochromeIcon(img, isApp ? 48 : 512, isApp);
+            settings = normalize({
+                ...settings,
+                [targetKey]: nextIcon,
+                ...(isApp ? {} : { homeLogoHidden: false }),
+                enabled: true,
+            });
+            busy = false;
+            message('');
+            didChange = true;
+            changed();
+        } catch (error) {
+            message(error.message || '应用已存图标失败。', true);
+        } finally {
+            busy = false;
+            if (!didChange) render();
+            renderIconLibrary();
+        }
+    }
+
+    async function deleteLibraryIcon(id) {
+        if (iconLibraryBusy || !id) return;
+        iconLibraryBusy = true;
+        renderIconLibrary();
+        try {
+            applyIconLibraryResponse(await request('POST', { id }, '/api/icons/delete'));
+        } catch (error) {
+            message(error.message || '删除图标失败。', true);
+        } finally {
+            iconLibraryBusy = false;
+            renderIconLibrary();
+        }
+    }
+
+    iconLibraryRefreshBtn.addEventListener('click', () => { void loadIconLibrary(); });
+
     for (const [inputEl, targetKey, maxSide] of [
-        [appLogoInput, 'appLogoImage', 128],
+        [appLogoInput, 'appLogoImage', 48],
         [homeLogoInput, 'homeLogoImage', 512],
     ]) {
         bindFileUpload(inputEl, {
             loadingText: '正在转换单色图标…',
             errorText: '读取图标失败，请重试。',
             async handle(file) {
-                const { canvas, ctx, bitmap } = await decodeImageToCanvas(file, maxSide, {
+                const { bitmap } = await decodeImageToCanvas(file, maxSide, {
                     label: '图标',
                     willReadFrequently: true,
                 });
                 try {
-                    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                    convertToMonochromeMaskRgba(imgData.data, canvas.width, canvas.height);
-                    ctx.putImageData(imgData, 0, 0);
-                    const nextIcon = await canvasToDataUrl(canvas, 'image/webp', 0.92);
+                    const isApp = targetKey === 'appLogoImage';
+                    const nextIcon = await renderMonochromeIcon(bitmap, maxSide, isApp);
+                    const archiveIcon = isApp ? await renderMonochromeIcon(bitmap, 512, false) : nextIcon;
                     settings = normalize({ ...settings, [targetKey]: nextIcon, enabled: true });
+                    try {
+                        applyIconLibraryResponse(await request('POST', { name: file.name, dataUrl: archiveIcon }, '/api/icons'));
+                    } catch {}
                 } finally {
                     bitmap.close();
                 }
