@@ -6,7 +6,7 @@
 
 **Full-Window Wallpaper & Frosted Glass Surface Customization Plugin for Antigravity on Windows**
 
-[![Version](https://img.shields.io/badge/version-0.3.13-5b8def?style=flat-square)](plugin.json)
+[![Version](https://img.shields.io/badge/version-0.3.14-5b8def?style=flat-square)](plugin.json)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078d4?style=flat-square)](#installation--entry-points)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2022-3c873a?style=flat-square)](#installation--entry-points)
 [![Runtime](https://img.shields.io/badge/runtime-Sidecar%20%2B%20CDP-7b61ff?style=flat-square)](docs/adr/0001-live-preview.md)
@@ -137,7 +137,9 @@ This plugin includes reversible dual-layer persistence ([`plugin/persistence.cjs
 
 ## Native UI & Compatibility Fixes
 
-To prevent the full-window wallpaper layer (`z-index: 1000`) and translucent surfaces from interfering with native UI controls, the renderer (`version = 18 / revision = 43`) includes targeted adaptations:
+To prevent the full-window wallpaper layer (`z-index: 1000`) and translucent surfaces from interfering with native UI controls, the renderer (`version = 18 / revision = 44`) includes targeted adaptations:
+
+- **Zero-Overlap Left-Sidebar Sticky Header & Bottom-Shelf Scroll Clipping**: Because nested `.bg-sidebar` wrappers stay transparent for uninterrupted wallpaper pass-through, `computeSidebarItemClip` incrementally applies `clip-path` only to items actively crossing beneath sticky section headers (such as `Projects`) or `[data-testid="bottom-sticky-shelves"]` in `[data-testid="conversation-list-sidebar"]` and `.sticky.bg-sidebar` containers—preserving zero Backdrop Root overhead on unclipped rows, smoothly clipping an outgoing sticky header as a higher-`z-index` section header pushes it out, preventing visual and pointer overlap, and restoring cleanly on dispose.
 
 - **Top-Left Application Menu & Top-Right More-Actions Menu (Including Level-2/3+ Submenus) & Instant Frame-1 Overlay Blur**: Automatically tracks Base UI dropdown menus and arbitrarily nested / `aria-labelledby` / `aria-controls`-linked submenus opened from `[data-testid="app-logo-menu-trigger"]` (`File`, `Zoom`, etc.) and `[data-testid="titlebar-more-actions"]` (`Split`, `Copy`, `Fork`, `Plugins`, etc.) via `data-ag-ui-overview-surface="true"`, painting background & backdrop-filter on `::before` so parent menus never establish a CSS Filter Effects L2 Backdrop Root that blocks deeper submenus' blur, and disables `[data-starting-style]` entrance opacity/transform transitions on Overview, menus, and hover popups so backdrop blur renders immediately on frame 1 with zero delay, restoring losslessly on dispose.
 

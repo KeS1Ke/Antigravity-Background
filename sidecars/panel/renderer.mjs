@@ -3,7 +3,7 @@
 export function installWallpaper(payload = {}) {
     // v18 checks this protocol version before honoring another owner's lease.
     const version = 18;
-    const revision = 43;
+    const revision = 44;
 
     // -------------------------------------------------------------------------
     // Section 1: Pure helpers (kept inside installWallpaper so toString() CDP
@@ -161,6 +161,21 @@ export function installWallpaper(payload = {}) {
             return '';
         };
 
+        const computeSidebarItemClip = (itemRect, bounds) => {
+            if (!itemRect || !bounds) return '';
+            const height = Number(itemRect.height);
+            if (!Number.isFinite(height) || height <= 0) return '';
+            const rawTop = Number.isFinite(bounds.top) ? bounds.top - itemRect.top : 0;
+            const rawBottom = Number.isFinite(bounds.bottom) ? itemRect.bottom - bounds.bottom : 0;
+            const topCut = rawTop > 0.5 ? Math.ceil(rawTop) : 0;
+            const bottomCut = rawBottom > 0.5 ? Math.ceil(rawBottom) : 0;
+            if (topCut === 0 && bottomCut === 0) return '';
+            if (topCut + bottomCut >= height) return 'inset(100% 0px 0px)';
+            const topInset = topCut > 0 ? `${topCut}px` : '-20px';
+            const bottomInset = bottomCut > 0 ? `${bottomCut}px` : '-24px';
+            return `inset(${topInset} -20px ${bottomInset})`;
+        };
+
         const computeBrowserHoleClipPath = (viewport, holeRects) => {
             const vw = Math.round(viewport?.width);
             const vh = Math.round(viewport?.height);
@@ -284,6 +299,7 @@ export function installWallpaper(payload = {}) {
             computeLayoutMetrics,
             matchesTrackGeometry,
             computeClipInsets,
+            computeSidebarItemClip,
             computeBrowserHoleClipPath,
             computeShadowOverlayRects,
             buildBrandingCss,
@@ -376,6 +392,7 @@ export function installWallpaper(payload = {}) {
             computeLayoutMetrics,
             matchesTrackGeometry,
             computeClipInsets,
+            computeSidebarItemClip,
             computeBrowserHoleClipPath,
             computeShadowOverlayRects,
             buildBrandingCss,
@@ -438,6 +455,7 @@ export function installWallpaper(payload = {}) {
         let bodyObserved = false;
         let syncRafId = 0;
         let browserSyncRafId = 0;
+        let sidebarStickyRafId = 0;
         let appliedHoleClip = '';
         let appliedOccluderSig = '';
         let lastFallbackScanAt = 0;
@@ -991,6 +1009,7 @@ export function installWallpaper(payload = {}) {
                 if (disposed) return;
                 layoutDirty = true;
                 state.layoutVersion++;
+                scheduleSidebarStickySync();
             })
             : null;
         const syncLayoutObservers = targets => {
@@ -1036,6 +1055,185 @@ export function installWallpaper(payload = {}) {
             }
         };
         const sidebarScope = ':is([data-testid="sidebar-split"],.agy-inset-shell > [data-testid="sidebar-popover-backdrop"] + [role="dialog"])';
+        const appliedSidebarClip = new WeakMap();
+        const clippedSidebarNodes = new Set();
+        const observedSidebarTargets = new Set();
+        const isStickyChild = el => el.style.position === 'sticky' || el.classList.contains('sticky');
+        const isHigherSectionHeader = (el, stickyZ) => {
+            if (!el.hasAttribute('data-sidebar-section-drop-id') && !el.querySelector(':scope > [data-testid="section-header"]')) {
+                return false;
+            }
+            const z = Number(el.style.zIndex);
+            return Number.isFinite(z) && z > stickyZ;
+        };
+        const setSidebarClip = (el, nextClip) => {
+            const prev = appliedSidebarClip.get(el) || '';
+            if (prev === nextClip && Boolean(el.style.clipPath) === Boolean(nextClip)) return;
+            if (nextClip) {
+                appliedSidebarClip.set(el, nextClip);
+                clippedSidebarNodes.add(el);
+                el.style.clipPath = nextClip;
+            } else {
+                appliedSidebarClip.delete(el);
+                clippedSidebarNodes.delete(el);
+                el.style.removeProperty('clip-path');
+            }
+        };
+        const resolveSidebarListContainer = scroller => {
+            if (!(scroller instanceof HTMLElement)) return null;
+            if (scroller.children.length === 1) {
+                const only = scroller.firstElementChild;
+                if (only instanceof HTMLElement && !isStickyChild(only) && !only.hasAttribute('data-sidebar-row-id')) {
+                    return only;
+                }
+            }
+            return scroller;
+        };
+        const collectStickyContainerWrites = (container, bottomLimit, writes) => {
+            if (!(container instanceof HTMLElement) || !container.isConnected) return;
+            const children = container.children;
+            if (children.length === 0) return;
+
+            const stickies = [];
+            for (let i = 0; i < children.length; i++) {
+                const child = children[i];
+                if (child instanceof HTMLElement && isStickyChild(child)) {
+                    const r = child.getBoundingClientRect();
+                    if (r.height > 0 && r.width > 0) {
+                        const z = Number(child.style.zIndex);
+                        stickies.push({ el: child, rect: r, z: Number.isFinite(z) ? z : 10 });
+                    }
+                }
+            }
+
+            const hasBottom = Number.isFinite(bottomLimit);
+            if (stickies.length === 0 && !hasBottom) {
+                for (let i = 0; i < children.length; i++) {
+                    const child = children[i];
+                    if (appliedSidebarClip.has(child)) writes.push({ el: child, nextClip: '' });
+                }
+                return;
+            }
+
+            const stickySet = new Set(stickies.map(s => s.el));
+            let topLimit = -Infinity;
+            let activeSticky = null;
+            for (const s of stickies) {
+                if (s.rect.bottom > topLimit) {
+                    topLimit = s.rect.bottom;
+                    activeSticky = s;
+                }
+            }
+
+            let incomingHeaderTop = Infinity;
+            const items = [];
+            for (let i = 0; i < children.length; i++) {
+                const child = children[i];
+                if (!(child instanceof HTMLElement) || stickySet.has(child)) continue;
+                const r = child.getBoundingClientRect();
+                if (r.height <= 0 || r.width <= 0) {
+                    if (appliedSidebarClip.has(child)) writes.push({ el: child, nextClip: '' });
+                    continue;
+                }
+                const higherHeader = Boolean(activeSticky && isHigherSectionHeader(child, activeSticky.z));
+                if (higherHeader && r.top < topLimit - 0.5 && r.bottom > activeSticky.rect.top + 0.5) {
+                    incomingHeaderTop = Math.min(incomingHeaderTop, r.top);
+                }
+                items.push({ el: child, rect: r, higherHeader });
+            }
+
+            for (const s of stickies) {
+                const stickyBottom = s === activeSticky ? Math.min(bottomLimit, incomingHeaderTop) : bottomLimit;
+                const nextClip = computeSidebarItemClip(s.rect, { top: -Infinity, bottom: stickyBottom });
+                if ((appliedSidebarClip.get(s.el) || '') !== nextClip || Boolean(s.el.style.clipPath) !== Boolean(nextClip)) {
+                    writes.push({ el: s.el, nextClip });
+                }
+            }
+
+            for (const item of items) {
+                const itemTopLimit = item.higherHeader ? -Infinity : topLimit;
+                const nextClip = computeSidebarItemClip(item.rect, { top: itemTopLimit, bottom: bottomLimit });
+                if ((appliedSidebarClip.get(item.el) || '') !== nextClip || Boolean(item.el.style.clipPath) !== Boolean(nextClip)) {
+                    writes.push({ el: item.el, nextClip });
+                }
+            }
+        };
+        const sidebarObserver = new MutationObserver(() => {
+            scheduleSidebarStickySync();
+        });
+        const observeSidebarTarget = (el, watchStyle = true) => {
+            if (!(el instanceof HTMLElement) || !el.isConnected || observedSidebarTargets.has(el)) return;
+            observedSidebarTargets.add(el);
+            sidebarObserver.observe(el, watchStyle
+                ? { childList: true, attributes: true, attributeFilter: ['style', 'class'] }
+                : { childList: true });
+        };
+        const syncSidebarStickyContainers = (roots = null) => {
+            if (disposed || !document.body) return;
+            for (const node of clippedSidebarNodes) {
+                if (!node.isConnected) {
+                    clippedSidebarNodes.delete(node);
+                    appliedSidebarClip.delete(node);
+                }
+            }
+            for (const target of observedSidebarTargets) {
+                if (!target.isConnected) observedSidebarTargets.delete(target);
+            }
+            const writes = [];
+            const seen = new Set();
+            const processScroller = scroller => {
+                if (!(scroller instanceof HTMLElement) || !scroller.isConnected) return;
+                const list = resolveSidebarListContainer(scroller);
+                if (!list || seen.has(list)) return;
+                seen.add(list);
+                observeSidebarTarget(list, true);
+                if (scroller.parentElement) observeSidebarTarget(scroller.parentElement, false);
+                const shelf = scroller.parentElement?.querySelector(':scope > [data-testid="bottom-sticky-shelves"]');
+                const shelfRect = shelf instanceof HTMLElement ? shelf.getBoundingClientRect() : null;
+                const bottomLimit = shelfRect && shelfRect.height > 0 && shelfRect.width > 0 ? shelfRect.top : Infinity;
+                collectStickyContainerWrites(list, bottomLimit, writes);
+            };
+            if (roots) {
+                for (const root of roots) {
+                    if (!(root instanceof HTMLElement) || !root.isConnected) continue;
+                    if (root.getAttribute('data-testid') === 'conversation-list-sidebar') {
+                        processScroller(root);
+                    } else {
+                        for (const scroller of root.querySelectorAll('[data-testid="conversation-list-sidebar"]')) {
+                            processScroller(scroller);
+                        }
+                        for (const sticky of root.querySelectorAll('.sticky.bg-sidebar')) {
+                            const parent = sticky.parentElement;
+                            if (parent instanceof HTMLElement && !seen.has(parent) && !parent.closest('[data-testid="conversation-list-sidebar"]')) {
+                                seen.add(parent);
+                                observeSidebarTarget(parent, false);
+                                collectStickyContainerWrites(parent, Infinity, writes);
+                            }
+                        }
+                    }
+                }
+            } else {
+                for (const scroller of document.querySelectorAll(sidebarScope + ' [data-testid="conversation-list-sidebar"]')) {
+                    processScroller(scroller);
+                }
+                for (const sticky of document.querySelectorAll(sidebarScope + ' .sticky.bg-sidebar')) {
+                    const parent = sticky.parentElement;
+                    if (parent instanceof HTMLElement && !seen.has(parent) && !parent.closest('[data-testid="conversation-list-sidebar"]')) {
+                        seen.add(parent);
+                        observeSidebarTarget(parent, false);
+                        collectStickyContainerWrites(parent, Infinity, writes);
+                    }
+                }
+            }
+            for (const { el, nextClip } of writes) setSidebarClip(el, nextClip);
+        };
+        const scheduleSidebarStickySync = () => {
+            if (disposed || sidebarStickyRafId) return;
+            sidebarStickyRafId = requestAnimationFrame(() => {
+                sidebarStickyRafId = 0;
+                if (!disposed) syncSidebarStickyContainers();
+            });
+        };
         const explicitConvPopupSelector = '[data-testid="conversation-navigator-card"],[data-testid="conversation-navigator-group-card"],[data-testid="sidebar-agent-hover-card"],[data-testid="conversation-hover-card-machine"],[data-testid="conversation-hover-card-kind"]';
         const isInsideSidebarRow = el => Boolean(el && el.closest('.agy-sidebar-row,[data-sidebar-row-id]') && el.closest(sidebarScope));
         const syncOverviewMenus = () => {
@@ -1212,6 +1410,11 @@ export function installWallpaper(payload = {}) {
             const target = event.target;
             if (target instanceof HTMLElement && target !== document.body && target !== document.documentElement) {
                 rememberScrollable(target);
+                if (target.getAttribute('data-testid') === 'conversation-list-sidebar') {
+                    if (target.closest(sidebarScope)) syncSidebarStickyContainers([target]);
+                } else if (target.closest(sidebarScope) && target.querySelector('[data-testid="conversation-list-sidebar"],.sticky.bg-sidebar')) {
+                    syncSidebarStickyContainers([target]);
+                }
             }
             if (floatingTrackPresent) scheduleFloatingSync();
             if (hasBrowserHole()) {
@@ -1273,6 +1476,7 @@ export function installWallpaper(payload = {}) {
         const onResize = () => {
             state.layoutVersion++;
             state.measureLayout();
+            scheduleSidebarStickySync();
             if (floatingTrackPresent) scheduleFloatingSync();
             if (hasBrowserHole() || appliedHoleClip || occluderMirrors.length > 0) scheduleBrowserSync();
         };
@@ -1618,7 +1822,10 @@ export function installWallpaper(payload = {}) {
                     brandingSheet.replaceSync(nextBrandingCss);
                     currentBrandingCss = nextBrandingCss;
                 }
-                if (surfacesChanged) syncOverviewMenus();
+                if (surfacesChanged) {
+                    syncOverviewMenus();
+                    scheduleSidebarStickySync();
+                }
                 if ((surfacesChanged || layerConnectionChanged) && floatingTrackPresent) scheduleFloatingSync();
                 if ((surfacesChanged || layerConnectionChanged) && (hasBrowserHole() || appliedHoleClip || occluderMirrors.length > 0)) scheduleBrowserSync();
             },
@@ -1656,7 +1863,17 @@ export function installWallpaper(payload = {}) {
                     cancelAnimationFrame(browserSyncRafId);
                     browserSyncRafId = 0;
                 }
+                if (sidebarStickyRafId) {
+                    cancelAnimationFrame(sidebarStickyRafId);
+                    sidebarStickyRafId = 0;
+                }
                 observer.disconnect();
+                sidebarObserver.disconnect();
+                observedSidebarTargets.clear();
+                for (const node of clippedSidebarNodes) {
+                    node.style.removeProperty('clip-path');
+                }
+                clippedSidebarNodes.clear();
                 trackObserver.disconnect();
                 trackStyleObserver.disconnect();
                 trackStyleObserver.takeRecords();
@@ -1725,6 +1942,7 @@ export function installWallpaper(payload = {}) {
             trackObserver.observe(document.body, { childList: true });
             observePortalRoots();
             syncOverviewMenus();
+            scheduleSidebarStickySync();
             if (refreshFloatingTrackFlag()) scheduleFloatingSync();
             if (hasBrowserHole()) {
                 shadowHostsDirty = true;
@@ -1767,6 +1985,7 @@ export const computeSurfaceState = exportedHelpers.computeSurfaceState;
 export const computeLayoutMetrics = exportedHelpers.computeLayoutMetrics;
 export const matchesTrackGeometry = exportedHelpers.matchesTrackGeometry;
 export const computeClipInsets = exportedHelpers.computeClipInsets;
+export const computeSidebarItemClip = exportedHelpers.computeSidebarItemClip;
 export const computeBrowserHoleClipPath = exportedHelpers.computeBrowserHoleClipPath;
 export const computeShadowOverlayRects = exportedHelpers.computeShadowOverlayRects;
 export const buildBrandingCss = exportedHelpers.buildBrandingCss;
@@ -1776,7 +1995,7 @@ export const buildBrandingCss = exportedHelpers.buildBrandingCss;
 // installPluginPanelSurface.toString() can be evaluated directly inside OOPIFs.
 export function installPluginPanelSurface(payload = {}) {
     const version = 18;
-    const revision = 43;
+    const revision = 44;
 
     const shouldIgnoreLease = (active, incoming) => {
         if (!active) return false;

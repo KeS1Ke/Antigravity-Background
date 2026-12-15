@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Connection, WallpaperRuntime, validIframeTarget } from '../sidecars/panel/runtime.mjs';
-import { installWallpaper, installPluginPanelSurface, RENDERER_REVISION, computePluginSurfaceMetrics, computeBrowserHoleClipPath, computeShadowOverlayRects, buildBrandingCss } from '../sidecars/panel/renderer.mjs';
+import { installWallpaper, installPluginPanelSurface, RENDERER_REVISION, computePluginSurfaceMetrics, computeSidebarItemClip, computeBrowserHoleClipPath, computeShadowOverlayRects, buildBrandingCss } from '../sidecars/panel/renderer.mjs';
 import { SettingsStore } from '../sidecars/panel/store.mjs';
 import appearance from '../plugin/appearance.cjs';
 import persistence from '../plugin/persistence.cjs';
@@ -252,7 +252,13 @@ assert.throws(() => appearance.normalize({ overviewInnerColor: '#123' }), /é¢œè‰
     assert.equal(plugMeta.revision, RENDERER_REVISION);
 }
 
-// Pure helper checks for browser-hole wallpaper cutout and Shadow DOM Top-Layer overlay mirroring
+// Pure helper checks for sidebar sticky-header clipping, browser-hole wallpaper cutout and Shadow DOM Top-Layer overlay mirroring
+assert.equal(computeSidebarItemClip({ top: 210, bottom: 246, height: 36 }, { top: 210, bottom: Infinity }), '');
+assert.equal(computeSidebarItemClip({ top: 209.6, bottom: 245.6, height: 36 }, { top: 210, bottom: Infinity }), '', 'Subpixel <=0.5px tolerance must not trigger clip-path');
+assert.equal(computeSidebarItemClip({ top: 201, bottom: 237, height: 36 }, { top: 210, bottom: Infinity }), 'inset(9px -20px -24px)');
+assert.equal(computeSidebarItemClip({ top: 161, bottom: 201, height: 40 }, { top: 210, bottom: Infinity }), 'inset(100% 0px 0px)');
+assert.equal(computeSidebarItemClip({ top: 710, bottom: 746, height: 36 }, { top: 210, bottom: 732 }), 'inset(-20px -20px 14px)');
+assert.equal(computeSidebarItemClip({ top: 200, bottom: 230, height: 30 }, { top: 220, bottom: 218 }), 'inset(100% 0px 0px)');
 assert.equal(
     computeBrowserHoleClipPath({ width: 1920, height: 1032 }, [{ left: 892.3, top: 110, right: 1912, bottom: 1024 }]),
     'path(evenodd, "M0 0H1920V1032H0Z M892 110V1024H1912V110Z")',
@@ -1985,6 +1991,84 @@ try {
         const restoredRow = await measureOverlapRow('test-row-overlap-full');
         assert.equal(restoredRow.actionsPos, 'absolute');
         assert.notEqual(restoredRow.statusDisplay, 'none');
+
+        // Regression: virtualized left sidebar scrolled items must clip cleanly under transparent sticky section headers & above bottom sticky shelves
+        await evaluate(`(() => {
+            const inner = document.querySelector('#test-left-inner');
+            const wrap = document.createElement('div');
+            wrap.id = 'test-sticky-scroll-wrap';
+            wrap.className = 'relative w-full';
+            wrap.style.cssText = 'position:relative;width:100%;height:160px;flex-shrink:0;margin-top:8px;';
+            wrap.innerHTML =
+                '<div id="test-sticky-scroller" data-testid="conversation-list-sidebar" data-sidebar-scroll-container="true" class="relative w-full h-full overflow-y-auto px-2" style="position:relative;width:100%;height:160px;overflow-y:auto;box-sizing:border-box;">' +
+                    '<div id="test-sticky-list" class="w-full relative" style="position:relative;width:100%;height:460px;">' +
+                        '<div id="test-sticky-main" class="bg-sidebar" data-index="0" data-sidebar-section-drop-id="main-section-header" style="position:sticky;top:0px;z-index:10;width:100%;height:26px;background:rgb(60,60,60);display:flex;align-items:center;justify-content:space-between;">' +
+                            '<div data-testid="section-header" class="bg-sidebar" style="width:100%;display:flex;align-items:center;justify-content:space-between;"><span>Projects</span><button id="test-sticky-filter" type="button" style="width:18px;height:18px">F</button></div>' +
+                        '</div>' +
+                        '<div id="test-sticky-proj1" class="bg-sidebar" data-index="1" data-sidebar-section-drop-id="proj-1" style="position:absolute;top:0px;left:0px;width:100%;height:40px;transform:translateY(26px);z-index:1;">ESP32S3-BOX3</div>' +
+                        '<div id="test-sticky-row1" data-index="2" data-sidebar-row-id="sticky-row-1" style="position:absolute;top:0px;left:0px;width:100%;height:36px;transform:translateY(66px);z-index:1;"><a id="test-sticky-row1-link" href="#r1" style="display:block;width:100%;height:100%;">Project Documentation</a></div>' +
+                        '<div id="test-sticky-row2" data-index="3" data-sidebar-row-id="sticky-row-2" style="position:absolute;top:0px;left:0px;width:100%;height:36px;transform:translateY(102px);z-index:1;">Row 2</div>' +
+                        '<div id="test-sticky-row3" data-index="4" data-sidebar-row-id="sticky-row-3" style="position:absolute;top:0px;left:0px;width:100%;height:36px;transform:translateY(138px);z-index:1;">Row 3</div>' +
+                        '<div id="test-sticky-sec2" class="bg-sidebar" data-index="5" data-sidebar-section-drop-id="archived" style="position:absolute;top:0px;left:0px;width:100%;height:26px;transform:translateY(210px);z-index:20;"><div data-testid="section-header">Archived</div></div>' +
+                    '</div>' +
+                '</div>' +
+                '<div id="test-bottom-shelf" data-testid="bottom-sticky-shelves" class="bg-sidebar" style="position:absolute;bottom:0px;left:0px;right:0px;height:28px;z-index:30;background:rgb(60,60,60);">Bottom Shelf</div>';
+            inner.prepend(wrap);
+        })()`);
+        const readStickyScroll = () => evaluate(`(() => {
+            const get = id => document.querySelector('#' + id);
+            const filterRect = get('test-sticky-filter').getBoundingClientRect();
+            const row1Rect = get('test-sticky-row1').getBoundingClientRect();
+            const scrollerRect = get('test-sticky-scroller').getBoundingClientRect();
+            return {
+                mainBg: getComputedStyle(get('test-sticky-main')).backgroundColor,
+                shelfBg: get('test-bottom-shelf') ? getComputedStyle(get('test-bottom-shelf')).backgroundColor : null,
+                mainClip: get('test-sticky-main').style.clipPath,
+                proj1Clip: get('test-sticky-proj1').style.clipPath,
+                row1Clip: get('test-sticky-row1').style.clipPath,
+                row2Clip: get('test-sticky-row2').style.clipPath,
+                row3Clip: get('test-sticky-row3').style.clipPath,
+                sec2Clip: get('test-sticky-sec2').style.clipPath,
+                filterHit: document.elementFromPoint(filterRect.left + filterRect.width / 2, filterRect.top + filterRect.height / 2)?.id,
+                row1BottomHit: document.elementFromPoint(row1Rect.left + 20, Math.min(scrollerRect.bottom - 30, row1Rect.bottom - 4))?.id,
+            };
+        })()`);
+        await evaluate(`(() => { const s = document.querySelector('#test-sticky-scroller'); s.scrollTop = 0; s.dispatchEvent(new Event('scroll')); })()`);
+        const atTop = await readStickyScroll();
+        assert.equal(atTop.mainBg, 'rgba(0, 0, 0, 0)', 'Sticky section header must stay transparent for wallpaper continuity');
+        assert.equal(atTop.proj1Clip, '', 'Unscrolled top project header below sticky header must not be clipped');
+        assert.equal(atTop.row1Clip, '', 'Unscrolled row below sticky header must not be clipped');
+        assert.equal(atTop.row3Clip, 'inset(100% 0px 0px)', 'Row hidden behind bottom-sticky-shelves must be clipped');
+
+        await evaluate(`(() => { const s = document.querySelector('#test-sticky-scroller'); s.scrollTop = 52; s.dispatchEvent(new Event('scroll')); })()`);
+        const midScroll = await readStickyScroll();
+        assert.equal(midScroll.mainClip, '');
+        assert.equal(midScroll.proj1Clip, 'inset(100% 0px 0px)', 'Item scrolled completely behind sticky header must be fully clipped');
+        assert.equal(midScroll.row1Clip, 'inset(12px -20px -24px)', 'Item partially scrolled behind sticky header must clip exact top overlap');
+        assert.equal(midScroll.row2Clip, '', 'Item fully below sticky header must remain unclipped');
+        assert.equal(midScroll.filterHit, 'test-sticky-filter', 'Sticky header controls must remain clickable over clipped items');
+        assert.equal(midScroll.row1BottomHit, 'test-sticky-row1-link', 'Visible portion of partially clipped row must remain clickable');
+
+        // Incoming higher-z section header smoothly pushes sticky header out instead of overlapping or clipping underneath it
+        await evaluate(`(() => { const s = document.querySelector('#test-sticky-scroller'); s.scrollTop = 196; s.dispatchEvent(new Event('scroll')); })()`);
+        const pushOut = await readStickyScroll();
+        assert.equal(pushOut.mainClip, 'inset(-20px -20px 12px)', 'Sticky header must clip at bottom as higher-z section header pushes it out');
+        assert.equal(pushOut.sec2Clip, '', 'Incoming higher-z section header must stay unclipped at top');
+
+        // Removing bottom-sticky-shelves and scrolling back to top clears all clips via MutationObserver + scroll
+        await evaluate(`(() => {
+            document.querySelector('#test-bottom-shelf')?.remove();
+            const s = document.querySelector('#test-sticky-scroller');
+            s.scrollTop = 0;
+            s.dispatchEvent(new Event('scroll'));
+        })()`);
+        await until(async () => (await readStickyScroll()).row3Clip === '', 'Removing bottom-sticky-shelves did not clear bottom clip');
+        const resetScroll = await readStickyScroll();
+        assert.equal(resetScroll.mainClip, '');
+        assert.equal(resetScroll.proj1Clip, '');
+        assert.equal(resetScroll.row1Clip, '');
+        assert.equal(resetScroll.row3Clip, '');
+        await evaluate(`document.querySelector('#test-sticky-scroll-wrap')?.remove()`);
     } finally {
         await evaluate(`(()=>{
             const shell=document.querySelector('.agy-inset-shell');
@@ -3551,10 +3635,21 @@ try {
         track.setAttribute('data-overlay-scrollbar-track', '');
         track.style.cssText = 'position:fixed;top:-20px;left:10px;width:12px;height:120px;clip-path:inset(30px 0px 0px 0px);';
         document.body.append(track);
+        const sbSplit = document.createElement('div');
+        sbSplit.id = 'dispose-sidebar-split';
+        sbSplit.setAttribute('data-testid', 'sidebar-split');
+        sbSplit.style.cssText = 'position:fixed;top:0;left:0;width:180px;height:120px;';
+        sbSplit.innerHTML = '<div data-testid="conversation-list-sidebar" style="position:relative;width:100%;height:120px;overflow-y:auto;"><div style="position:relative;width:100%;height:260px;"><div class="bg-sidebar" style="position:sticky;top:0px;z-index:10;width:100%;height:26px;">Projects</div><div id="dispose-sidebar-row" style="position:absolute;top:0;left:0;width:100%;height:36px;transform:translateY(26px);z-index:1;">Row</div></div></div>';
+        document.body.append(sbSplit);
+        const scroller = sbSplit.querySelector('[data-testid="conversation-list-sidebar"]');
+        scroller.scrollTop = 14;
+        scroller.dispatchEvent(new Event('scroll'));
         void box;
     })()`);
+    assert.equal(await evaluate(`document.querySelector('#dispose-sidebar-row').style.clipPath`), 'inset(14px -20px -24px)', 'Scrolled sidebar row must be clipped before dispose()');
     await runtime.stop();
     assert.equal(await evaluate(`(() => { const t = document.querySelector('#dispose-clip-check'); const v = t.style.clipPath; t.remove(); return v; })()`), '', 'dispose() must clear clip-path on floating scrollbar tracks');
+    assert.equal(await evaluate(`(() => { const r = document.querySelector('#dispose-sidebar-row'); const v = r.style.clipPath; document.querySelector('#dispose-sidebar-split')?.remove(); return v; })()`), '', 'dispose() must clear clip-path on clipped sidebar items');
     assert.match(await evaluate('window.titlebarOptions?.color'), /^rgb\(\d+, \d+, \d+\)$/, 'dispose() must normalize color(srgb ...) shell background to rgb(...)');
     await evaluate(`document.body.style.removeProperty('background')`);
 

@@ -6,7 +6,7 @@
 
 **Windows 版 Antigravity 全窗壁纸与磨砂表面定制插件**
 
-[![Version](https://img.shields.io/badge/version-0.3.13-5b8def?style=flat-square)](plugin.json)
+[![Version](https://img.shields.io/badge/version-0.3.14-5b8def?style=flat-square)](plugin.json)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078d4?style=flat-square)](#安装与入口)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2022-3c873a?style=flat-square)](#安装与入口)
 [![Runtime](https://img.shields.io/badge/runtime-Sidecar%20%2B%20CDP-7b61ff?style=flat-square)](docs/adr/0001-live-preview.md)
@@ -137,7 +137,9 @@ Antigravity 桌面端仅在开启本地环回调试端口（`--remote-debugging-
 
 ## 原生交互与兼容修复
 
-针对全窗壁纸层（`z-index: 1000`）与半透明内容区抬升后可能带来的原生界面兼容问题，渲染器（`version = 18 / revision = 43`）持续做了系统性适配：
+针对全窗壁纸层（`z-index: 1000`）与半透明内容区抬升后可能带来的原生界面兼容问题，渲染器（`version = 18 / revision = 44`）持续做了系统性适配：
+
+- **左侧栏吸顶分组头与底部吸底架滚动裁剪防重叠**：透明化嵌套 `.bg-sidebar` 保持壁纸连续透出后，为 `[data-testid="conversation-list-sidebar"]`（虚拟列表）及左侧栏内 `.sticky.bg-sidebar` 容器建立基于 `computeSidebarItemClip` 的增量 `clip-path` 裁剪——仅对实际越过吸顶分组头（如 `Projects`）下沿或 `[data-testid="bottom-sticky-shelves"]` 上沿的条目精确裁切重叠区域（保留非重叠条目无 `clip-path` 以免建立 Backdrop Root 影响选中行毛玻璃，并在更高 `z-index` 的后续分组头顶出当前吸顶头时平滑裁切旧吸顶头底部），兼顾壁纸全透、视觉与点击命中防重叠，并在卸载或停用时完整还原。
 
 - **左上角应用菜单与右上角更多操作菜单（含二/三级及以上子菜单）统一归入 Overview 面板与首帧即时模糊**：自动追踪 `[data-testid="app-logo-menu-trigger"]`（`File`、`Zoom` 等）与 `[data-testid="titlebar-more-actions"]`（`Split`、`Copy`、`Fork`、`Plugins` 等）展开的 Base UI 下拉菜单及任意深度的嵌套/`aria-labelledby`/`aria-controls` 级联子菜单，通过 `data-ag-ui-overview-surface="true"` 的 `::before` 伪元素承载底色与毛玻璃（避免父菜单建立 CSS Filter Effects L2 Backdrop Root 阻断嵌套子菜单模糊），并禁用 Overview、各级菜单与会话悬停弹窗的 `[data-starting-style]` 入场透明过渡（消除打开后 0.15–0.4s 才变模糊的延迟跳变），卸载或停用时完整还原。
 
