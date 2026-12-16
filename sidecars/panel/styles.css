@@ -383,8 +383,8 @@ footer { flex-shrink: 0; padding: 12px 0 14px; margin-top: 8px; background: var(
     .image-actions :is(button, .file-button) { padding: 6px 8px; font-size: 12px; }
 }
 @media (max-width: 479px) {
-    .header-update-btn span, .master-switch span { display: none; }
-    .header-update-btn { width: 28px; padding: 0; }
+    .header-update-btn svg, .master-switch span { display: none; }
+    .header-update-btn { padding-inline: 6px; min-width: 48px; }
     .header-actions, .header-brand { gap: 6px; }
     .brand-mark { width: 23px; height: 23px; }
     h1 { font-size: 15px; }
