@@ -36,18 +36,26 @@
         'overviewCover', 'overviewOpacity', 'overviewBlur', 'overviewOuterColor', 'overviewInnerColor',
     ];
     const DATA_IMAGE_RE = /^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
-    const verifiedImages = new Set();
-    const isVerifiedDataImage = value => {
+    // Retain the current wallpaper and its undo candidate independently of the two logos.
+    function createMediaCache() {
+        const wallpapers = new Map();
+        const icons = new Map();
+        return (value, isIcon, compute) => {
+            const cache = isIcon ? icons : wallpapers;
+            const result = cache.get(value) ?? compute(value);
+            if (result) {
+                cache.delete(value);
+                cache.set(value, result);
+                if (cache.size > (isIcon ? 6 : 2)) cache.delete(cache.keys().next().value);
+            }
+            return result;
+        };
+    }
+    const verifiedImage = createMediaCache();
+    const testImage = value => DATA_IMAGE_RE.test(value);
+    const isVerifiedDataImage = (value, isIcon = false) => {
         if (!value) return true;
-        if (verifiedImages.has(value)) {
-            verifiedImages.delete(value);
-            verifiedImages.add(value);
-            return true;
-        }
-        if (!DATA_IMAGE_RE.test(value)) return false;
-        verifiedImages.add(value);
-        if (verifiedImages.size > 8) verifiedImages.delete(verifiedImages.values().next().value);
-        return true;
+        return verifiedImage(value, isIcon, testImage);
     };
     const HEX_COLOR_RE = /^#[0-9a-f]{6}$/i;
     const CSS_VAR_RE = /^var\(--[a-z0-9-]+\)$/i;
@@ -84,11 +92,11 @@
             throw new Error('背景图片无效或压缩后仍过大。');
         }
         const appLogoImage = input.appLogoImage ?? '';
-        if (typeof appLogoImage !== 'string' || appLogoImage.length > maximumIconImageLength || !isVerifiedDataImage(appLogoImage)) {
+        if (typeof appLogoImage !== 'string' || appLogoImage.length > maximumIconImageLength || !isVerifiedDataImage(appLogoImage, true)) {
             throw new Error('左上角自定义图标无效或体积过大。');
         }
         const homeLogoImage = input.homeLogoImage ?? '';
-        if (typeof homeLogoImage !== 'string' || homeLogoImage.length > maximumIconImageLength || !isVerifiedDataImage(homeLogoImage)) {
+        if (typeof homeLogoImage !== 'string' || homeLogoImage.length > maximumIconImageLength || !isVerifiedDataImage(homeLogoImage, true)) {
             throw new Error('欢迎页自定义图标无效或体积过大。');
         }
         let imageColor = '';
@@ -398,6 +406,7 @@
     }
 
     const appearance = {
+        createMediaCache,
         controls,
         surfaceControls,
         brandingControls,

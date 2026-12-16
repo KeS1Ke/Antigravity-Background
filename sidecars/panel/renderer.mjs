@@ -3,7 +3,7 @@
 export function installWallpaper(payload = {}) {
     // v18 checks this protocol version before honoring another owner's lease.
     const version = 18;
-    const revision = 44;
+    const revision = 45;
 
     // -------------------------------------------------------------------------
     // Section 1: Pure helpers (kept inside installWallpaper so toString() CDP
@@ -340,6 +340,10 @@ export function installWallpaper(payload = {}) {
         let disposed = false;
         const state = {
             version, revision, owner, generation, empty: true,
+            touch() {
+                clearTimeout(lease);
+                lease = setTimeout(() => state.dispose(), 6500);
+            },
             dispose() {
                 if (disposed) return;
                 disposed = true;
@@ -348,7 +352,7 @@ export function installWallpaper(payload = {}) {
             },
         };
         window[key] = state;
-        lease = setTimeout(() => state.dispose(), 6500);
+        state.touch();
         return true;
     }
 
@@ -1058,6 +1062,15 @@ export function installWallpaper(payload = {}) {
         const appliedSidebarClip = new WeakMap();
         const clippedSidebarNodes = new Set();
         const observedSidebarTargets = new Set();
+        const observedSidebarItems = new WeakSet();
+        const sidebarItemObserver = new MutationObserver(records => {
+            if (records.some(record => record.target.isConnected)) scheduleSidebarStickySync();
+        });
+        const observeSidebarItem = item => {
+            if (observedSidebarItems.has(item)) return;
+            observedSidebarItems.add(item);
+            sidebarItemObserver.observe(item, { attributes: true, attributeFilter: ['style', 'class'] });
+        };
         const isStickyChild = el => el.style.position === 'sticky' || el.classList.contains('sticky');
         const isHigherSectionHeader = (el, stickyZ) => {
             if (!el.hasAttribute('data-sidebar-section-drop-id') && !el.querySelector(':scope > [data-testid="section-header"]')) {
@@ -1097,6 +1110,7 @@ export function installWallpaper(payload = {}) {
             const stickies = [];
             for (let i = 0; i < children.length; i++) {
                 const child = children[i];
+                if (child instanceof HTMLElement) observeSidebarItem(child);
                 if (child instanceof HTMLElement && isStickyChild(child)) {
                     const r = child.getBoundingClientRect();
                     if (r.height > 0 && r.width > 0) {
@@ -1225,7 +1239,13 @@ export function installWallpaper(payload = {}) {
                     }
                 }
             }
-            for (const { el, nextClip } of writes) setSidebarClip(el, nextClip);
+            if (writes.length) {
+                // Preserve changes queued before this synchronous scroll, but do not
+                // rescan on the clip-path mutations produced by our own write batch.
+                if (sidebarItemObserver.takeRecords().length) scheduleSidebarStickySync();
+                for (const { el, nextClip } of writes) setSidebarClip(el, nextClip);
+                sidebarItemObserver.takeRecords();
+            }
         };
         const scheduleSidebarStickySync = () => {
             if (disposed || sidebarStickyRafId) return;
@@ -1869,6 +1889,7 @@ export function installWallpaper(payload = {}) {
                 }
                 observer.disconnect();
                 sidebarObserver.disconnect();
+                sidebarItemObserver.disconnect();
                 observedSidebarTargets.clear();
                 for (const node of clippedSidebarNodes) {
                     node.style.removeProperty('clip-path');
@@ -1995,7 +2016,7 @@ export const buildBrandingCss = exportedHelpers.buildBrandingCss;
 // installPluginPanelSurface.toString() can be evaluated directly inside OOPIFs.
 export function installPluginPanelSurface(payload = {}) {
     const version = 18;
-    const revision = 44;
+    const revision = 45;
 
     const shouldIgnoreLease = (active, incoming) => {
         if (!active) return false;
@@ -2148,6 +2169,10 @@ export function installPluginPanelSurface(payload = {}) {
         let disposed = false;
         const placeholder = {
             version, revision, owner, generation, empty: true,
+            touch() {
+                clearTimeout(lease);
+                lease = setTimeout(() => placeholder.dispose(), 6500);
+            },
             dispose() {
                 if (disposed) return;
                 disposed = true;
@@ -2156,7 +2181,7 @@ export function installPluginPanelSurface(payload = {}) {
             },
         };
         window[key] = placeholder;
-        lease = setTimeout(() => placeholder.dispose(), 6500);
+        placeholder.touch();
         return { value: 'DISPOSED', colorScheme: null };
     }
 

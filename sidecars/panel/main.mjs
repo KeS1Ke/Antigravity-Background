@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { basename, dirname, join, resolve, win32 } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { WallpaperRuntime } from './runtime.mjs';
 import { InvalidSettingsError, SettingsStore } from './store.mjs';
 import appearance from '../../plugin/appearance.cjs';
 
@@ -66,19 +65,10 @@ function parseHostPort(raw) {
     }
 }
 const hostPort = parseHostPort(lsAddress);
-const digestCache = new Map();
-function mediaDigest(value) {
-    if (!value) return '';
-    const cached = digestCache.get(value);
-    if (cached !== undefined) {
-        digestCache.delete(value);
-        digestCache.set(value, cached);
-        return cached;
-    }
-    const digest = createHash('sha256').update(value).digest('hex');
-    digestCache.set(value, digest);
-    if (digestCache.size > 8) digestCache.delete(digestCache.keys().next().value);
-    return digest;
+const digestCache = appearance.createMediaCache();
+const sha256 = value => createHash('sha256').update(value).digest('hex');
+function mediaDigest(value, field = 'image') {
+    return value ? digestCache(value, field !== 'image', sha256) : '';
 }
 const MEDIA_FIELDS = [
     ['image', 'imageHash'],
@@ -98,7 +88,7 @@ function resolveMedia(input, saved) {
     for (const [field, hashField] of MEDIA_FIELDS) {
         if (input[field] !== undefined || typeof input[hashField] !== 'string') continue;
         const matched = [draft?.[field], saved[field]].find(
-            candidate => candidate !== undefined && mediaDigest(candidate) === input[hashField]
+            candidate => candidate !== undefined && mediaDigest(candidate, field) === input[hashField]
         );
         if (matched === undefined) return null;
         if (next === input) next = { ...input };
@@ -109,12 +99,13 @@ function resolveMedia(input, saved) {
 let app;
 let SdkResponse;
 let exiting = false;
+let runtime;
 async function shutdown() {
     if (exiting) return;
     exiting = true;
     const timer = setTimeout(() => process.exit(0), 4000);
     timer.unref();
-    await runtime.stop();
+    await runtime?.stop();
     await app?.close();
     process.exit(0);
 }
@@ -143,6 +134,8 @@ let initialStorePromise;
 async function syncStore({ initial = false } = {}) {
     if (!initial && initialStorePromise) {
         await initialStorePromise.catch(() => {});
+        // This reload retries transient I/O failures. Never reuse the rejected startup promise.
+        initialStorePromise = undefined;
     }
     let reloaded;
     try {
@@ -168,7 +161,7 @@ function stateResponse(requestInput = null) {
     const hashes = {};
     let responseSettings = active;
     for (const [field, hashField] of MEDIA_FIELDS) {
-        const hash = mediaDigest(active[field]);
+        const hash = mediaDigest(active[field], field);
         hashes[hashField] = hash;
         if (compact && typeof requestInput[hashField] === 'string' && requestInput[hashField] === hash) {
             if (responseSettings === active) responseSettings = { ...active };
@@ -184,7 +177,7 @@ function stateResponse(requestInput = null) {
 }
 let cachedStyleKey;
 let cachedStyleValue;
-const runtime = new WallpaperRuntime(profile, async () => {
+async function readStyle() {
     if (initialStorePromise) await initialStorePromise;
     const settings = draft || store.settings;
     if (settings === cachedStyleKey && cachedStyleValue) return cachedStyleValue;
@@ -198,12 +191,12 @@ const runtime = new WallpaperRuntime(profile, async () => {
         surfaces: appearance.surfaceConfig(settings),
         branding: {
             ...branding,
-            appLogoHash: mediaDigest(branding.appLogoImage),
-            homeLogoHash: mediaDigest(branding.homeLogoImage),
+            appLogoHash: mediaDigest(branding.appLogoImage, 'appLogoImage'),
+            homeLogoHash: mediaDigest(branding.homeLogoImage, 'homeLogoImage'),
         },
     };
     return cachedStyleValue;
-}, enabled, hostPort);
+}
 function parseLoopbackEndpoints() {
     const raw = process.env.AG_UI_UPDATE_ENDPOINTS;
     if (!raw) return {};
@@ -304,10 +297,14 @@ async function loadSidecarSdk() {
     return loadSdk(join(resources, 'bin', 'language_server.exe'), data);
 }
 const pendingTxPromise = hasPendingUpdateTx(join(data, 'updates'));
-const sdkPromise = loadSidecarSdk();
-void sdkPromise.catch(() => {});
 initialStorePromise = syncStore({ initial: true });
 void initialStorePromise.catch(() => {});
+// Overlap renderer/module loading with the first disk reads and SDK resolution.
+const runtimeModule = import('./runtime.mjs');
+const sdkPromise = loadSidecarSdk();
+void sdkPromise.catch(() => {});
+const { WallpaperRuntime } = await runtimeModule;
+runtime = new WallpaperRuntime(profile, readStyle, enabled, hostPort);
 if (await pendingTxPromise) {
     await getUpdater();
 }
@@ -395,36 +392,45 @@ try {
             return jsonResponse(400, { error: error.message });
         }
     }), 'POST');
-    app.api('/api/icons', () => enqueueRequest(async () => {
+    // Icon mutations use SettingsStore.iconQueue. They must not block wallpaper heartbeats.
+    app.api('/api/icons', async input => {
         try {
-            return await store.listIcons();
+            return await store.listIcons({ metadataOnly: input?.metadataOnly === '1' });
         } catch (error) {
             return jsonResponse(500, { error: error.message });
         }
-    }), 'GET');
-    app.api('/api/icons', input => enqueueRequest(async () => {
+    }, 'GET');
+    app.api('/api/icons/read', async input => {
+        try {
+            return await store.readIcon(input?.id);
+        } catch (error) {
+            return jsonResponse(400, { error: error.message });
+        }
+    }, 'POST');
+    app.api('/api/icons', async input => {
         if (!input || typeof input !== 'object' || Array.isArray(input)) {
             return jsonResponse(400, { error: '图标请求无效。' });
         }
         try {
             const icon = await store.saveIcon(input.dataUrl, input.name);
+            if (input.metadataOnly === true) return await store.listIcons({ metadataOnly: true });
             const library = await store.listIcons();
             return { icon, ...library };
         } catch (error) {
             return jsonResponse(400, { error: error.message });
         }
-    }), 'POST');
-    app.api('/api/icons/delete', input => enqueueRequest(async () => {
+    }, 'POST');
+    app.api('/api/icons/delete', async input => {
         if (!input || typeof input !== 'object' || Array.isArray(input) || typeof input.id !== 'string') {
             return jsonResponse(400, { error: '图标文件名无效。' });
         }
         try {
             await store.deleteIcon(input.id);
-            return await store.listIcons();
+            return await store.listIcons({ metadataOnly: input.metadataOnly === true });
         } catch (error) {
             return jsonResponse(400, { error: error.message });
         }
-    }), 'POST');
+    }, 'POST');
     app.api('/api/repair-shortcuts', () => enqueueRequest(async () => {
         try {
             const persistence = await loadPersistence();

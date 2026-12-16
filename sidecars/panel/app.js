@@ -791,6 +791,7 @@
         let span = !dragModal.hidden ? dragSpan(dragStage) : null;
         const locked = !ready || busy;
         const actionLocked = locked || saving;
+        syncIconLibraryButtons();
         const draggable = canDragWallpaper();
         enabledInput.checked = settings.enabled;
         enabledInput.disabled = locked;
@@ -2100,8 +2101,44 @@
         return canvasToDataUrl(canvas, 'image/webp', 0.92);
     }
 
+    function syncIconLibraryButtons(rebuilt = false) {
+        const locked = !ready || busy || saving || iconLibraryBusy;
+        if (!rebuilt && iconLibraryRefreshBtn.disabled === locked) return;
+        iconLibraryRefreshBtn.disabled = locked;
+        for (const button of iconLibraryGrid.querySelectorAll('button')) button.disabled = locked;
+    }
+
+    async function readLibraryImage(id) {
+        const { dataUrl } = await request('POST', { id }, '/api/icons/read');
+        const image = new Image();
+        image.src = dataUrl;
+        await image.decode();
+        return image;
+    }
+
+    async function loadThumbnail(img) {
+        const source = await readLibraryImage(img.dataset.id);
+        if (!img.isConnected) return;
+        const scale = Math.min(1, 68 / Math.max(source.naturalWidth, source.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(source.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(source.naturalHeight * scale));
+        canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
+        img.src = canvas.toDataURL();
+    }
+
+    const thumbnailObserver = new IntersectionObserver(entries => {
+        for (const { target, isIntersecting } of entries) {
+            if (!isIntersecting || !target.isConnected) continue;
+            thumbnailObserver.unobserve(target);
+            void loadThumbnail(target).catch(() => {
+                target.alt = '图标读取失败';
+                target.closest('.icon-library-card')?.removeAttribute('data-signature');
+            });
+        }
+    });
+
     function renderIconLibrary() {
-        iconLibraryRefreshBtn.disabled = busy || saving || iconLibraryBusy;
         if (iconLibraryDir) {
             iconLibraryPath.textContent = '存放位置：' + iconLibraryDir;
             iconLibraryPath.hidden = false;
@@ -2109,16 +2146,26 @@
             iconLibraryPath.hidden = true;
         }
         iconLibraryEmpty.hidden = iconLibraryItems.length > 0;
+        const existing = new Map([...iconLibraryGrid.children].map(card => [card.dataset.id, card]));
         const frag = document.createDocumentFragment();
         for (const item of iconLibraryItems) {
+            const previous = existing.get(item.id);
+            if (previous && previous.dataset.signature === item.signature) {
+                existing.delete(item.id);
+                frag.append(previous);
+                continue;
+            }
             const card = document.createElement('div');
             card.className = 'icon-library-card';
+            card.dataset.id = item.id;
+            card.dataset.signature = item.signature;
             const top = document.createElement('div');
             top.className = 'icon-library-top';
             const thumb = document.createElement('span');
             thumb.className = 'icon-library-thumb';
             const img = document.createElement('img');
-            img.src = item.dataUrl;
+            img.dataset.id = item.id;
+            thumbnailObserver.observe(img);
             img.alt = item.name;
             img.decoding = 'async';
             thumb.append(img);
@@ -2132,7 +2179,6 @@
             delBtn.title = '从图标库删除';
             delBtn.setAttribute('aria-label', '删除 ' + item.name);
             delBtn.textContent = '×';
-            delBtn.disabled = busy || saving || iconLibraryBusy;
             delBtn.addEventListener('click', () => { void deleteLibraryIcon(item.id); });
             top.append(thumb, nameEl, delBtn);
 
@@ -2141,19 +2187,19 @@
             const useAppBtn = document.createElement('button');
             useAppBtn.type = 'button';
             useAppBtn.textContent = '左上角';
-            useAppBtn.disabled = busy || saving || iconLibraryBusy;
             useAppBtn.addEventListener('click', () => { void applyLibraryIcon(item, 'appLogoImage'); });
             const useHomeBtn = document.createElement('button');
             useHomeBtn.type = 'button';
             useHomeBtn.textContent = '中央';
-            useHomeBtn.disabled = busy || saving || iconLibraryBusy;
             useHomeBtn.addEventListener('click', () => { void applyLibraryIcon(item, 'homeLogoImage'); });
             actions.append(useAppBtn, useHomeBtn);
 
             card.append(top, actions);
             frag.append(card);
         }
+        for (const card of existing.values()) thumbnailObserver.unobserve(card.querySelector('img'));
         iconLibraryGrid.replaceChildren(frag);
+        syncIconLibraryButtons(true);
     }
 
     function applyIconLibraryResponse(res) {
@@ -2166,29 +2212,25 @@
     async function loadIconLibrary() {
         if (iconLibraryBusy) return;
         iconLibraryBusy = true;
-        renderIconLibrary();
+        syncIconLibraryButtons();
         try {
-            applyIconLibraryResponse(await request('GET', undefined, '/api/icons'));
-        } catch {} finally {
+            applyIconLibraryResponse(await request('GET', undefined, '/api/icons?metadataOnly=1'));
+        } catch (error) {
+            message('读取图标库失败：' + error.message, true);
+        } finally {
             iconLibraryBusy = false;
-            renderIconLibrary();
+            syncIconLibraryButtons();
         }
     }
 
     async function applyLibraryIcon(item, targetKey) {
-        if (busy || saving || !item?.dataUrl) return;
+        if (busy || saving || iconLibraryBusy) return;
         busy = true;
         render();
-        renderIconLibrary();
         message('正在应用已存图标…');
         let didChange = false;
         try {
-            const img = new Image();
-            await new Promise((res, rej) => {
-                img.onload = res;
-                img.onerror = () => rej(new Error('无法读取已存图标。'));
-                img.src = item.dataUrl;
-            });
+            const img = await readLibraryImage(item.id);
             const isApp = targetKey === 'appLogoImage';
             const nextIcon = await renderMonochromeIcon(img, isApp ? 48 : 512, isApp);
             settings = normalize({
@@ -2206,21 +2248,20 @@
         } finally {
             busy = false;
             if (!didChange) render();
-            renderIconLibrary();
         }
     }
 
     async function deleteLibraryIcon(id) {
         if (iconLibraryBusy || !id) return;
         iconLibraryBusy = true;
-        renderIconLibrary();
+        syncIconLibraryButtons();
         try {
-            applyIconLibraryResponse(await request('POST', { id }, '/api/icons/delete'));
+            applyIconLibraryResponse(await request('POST', { id, metadataOnly: true }, '/api/icons/delete'));
         } catch (error) {
             message(error.message || '删除图标失败。', true);
         } finally {
             iconLibraryBusy = false;
-            renderIconLibrary();
+            syncIconLibraryButtons();
         }
     }
 
@@ -2244,7 +2285,7 @@
                     const archiveIcon = isApp ? await renderMonochromeIcon(bitmap, 512, false) : nextIcon;
                     settings = normalize({ ...settings, [targetKey]: nextIcon, enabled: true });
                     try {
-                        applyIconLibraryResponse(await request('POST', { name: file.name, dataUrl: archiveIcon }, '/api/icons'));
+                        applyIconLibraryResponse(await request('POST', { name: file.name, dataUrl: archiveIcon, metadataOnly: true }, '/api/icons'));
                     } catch {}
                 } finally {
                     bitmap.close();

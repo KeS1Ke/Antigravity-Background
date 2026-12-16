@@ -1,4 +1,4 @@
-import { open, writeFile, mkdir, rename, rm, stat, readdir, readFile } from 'node:fs/promises';
+import { open, writeFile, mkdir, rename, rm, stat, lstat, readdir, readFile } from 'node:fs/promises';
 import { basename, extname, join, resolve } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import appearance from '../../plugin/appearance.cjs';
@@ -161,7 +161,24 @@ export class SettingsStore {
         return mkdir(this.iconsDir, { recursive: true });
     }
 
-    listIcons() {
+    iconPath(id) {
+        if (typeof id !== 'string' || !id || id.startsWith('.') || id !== basename(id) || /[\\/:\0]/.test(id) ||
+            !ICON_MIME_BY_EXT[extname(id).toLowerCase()]) throw new Error('图标文件名无效。');
+        const root = resolve(this.iconsDir);
+        const target = resolve(root, id);
+        if (!target.startsWith(root + '\\') && !target.startsWith(root + '/')) throw new Error('图标路径越界。');
+        return target;
+    }
+
+    async readIcon(id) {
+        const path = this.iconPath(id);
+        const info = await lstat(path);
+        if (!info.isFile() || info.size <= 0 || info.size > MAX_ICON_FILE_BYTES) throw new Error('图标文件无效。');
+        const buffer = await readFile(path);
+        return { dataUrl: `data:${ICON_MIME_BY_EXT[extname(id).toLowerCase()]};base64,${buffer.toString('base64')}` };
+    }
+
+    listIcons({ metadataOnly = false } = {}) {
         const operation = this.iconQueue.then(async () => {
             await this.ensureIconsDir();
             const entries = await readdir(this.iconsDir, { withFileTypes: true });
@@ -173,23 +190,25 @@ export class SettingsStore {
                 if (!mime) continue;
                 const fullPath = join(this.iconsDir, entry.name);
                 try {
-                    const info = await stat(fullPath);
+                    const info = await lstat(fullPath);
                     if (!info.isFile() || info.size <= 0 || info.size > MAX_ICON_FILE_BYTES) continue;
-                    const buffer = await readFile(fullPath);
                     items.push({
                         id: entry.name,
                         name: displayIconName(entry.name),
-                        dataUrl: `data:${mime};base64,${buffer.toString('base64')}`,
                         size: info.size,
                         mtimeMs: Math.round(info.mtimeMs),
+                        signature: signatureOf('icon', info),
                     });
-                } catch {}
+                } catch (error) {
+                    if (error.code !== 'ENOENT') throw error;
+                }
             }
             items.sort((a, b) => b.mtimeMs - a.mtimeMs || a.id.localeCompare(b.id));
-            return {
-                directory: this.iconsDir,
-                icons: items.slice(0, MAX_ICON_LIBRARY_ITEMS),
-            };
+            const icons = items.slice(0, MAX_ICON_LIBRARY_ITEMS);
+            if (!metadataOnly) {
+                for (const item of icons) Object.assign(item, await this.readIcon(item.id));
+            }
+            return { directory: this.iconsDir, icons };
         });
         this.iconQueue = operation.catch(() => {});
         return operation;
@@ -257,16 +276,7 @@ export class SettingsStore {
 
     deleteIcon(id) {
         const operation = this.iconQueue.then(async () => {
-            if (typeof id !== 'string' || !id || id.startsWith('.') || id !== basename(id) || /[\\/\0]/.test(id)) {
-                throw new Error('图标文件名无效。');
-            }
-            const ext = extname(id).toLowerCase();
-            if (!ICON_MIME_BY_EXT[ext]) throw new Error('图标文件名无效。');
-            const root = resolve(this.iconsDir);
-            const target = resolve(root, id);
-            if (!target.startsWith(root + '\\') && !target.startsWith(root + '/')) {
-                throw new Error('图标路径越界。');
-            }
+            const target = this.iconPath(id);
             try {
                 await rm(target, { force: false });
                 return true;

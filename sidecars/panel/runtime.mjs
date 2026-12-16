@@ -22,6 +22,7 @@ function getInstallPluginPanelSource() {
     return (cachedInstallPluginPanelSource ??= compactFunctionSource(installPluginPanelSurface.toString()));
 }
 const RENDERER_KEY = `${RENDERER_VERSION}:${RENDERER_REVISION}`;
+const DISABLED_KEY = RENDERER_KEY + ':disabled';
 const PLUGIN_HEARTBEAT_SKIP_MS = 3000;
 const NON_HOST_REPROBE_MS = 15000;
 const ATTACH_RETRY_DELAYS = [80, 120, 200, 350, 600, 1000, 1500];
@@ -76,6 +77,18 @@ const PLUGIN_SLOT_SCAN_BODY =
 const PLUGIN_SLOT_SCAN_EXPRESSION = '(() => {' + PLUGIN_SLOT_SCAN_BODY + '})()';
 const PLUGIN_SLOT_UNKNOWN_ELEMENTS_EXPRESSION = '(() => {' + COLLECT_PLUGIN_SLOTS_RAW + 'return rawEntries.filter(e => !e.frameId).map(e => e.iframe); })()';
 const PLUGIN_SLOT_ELEMENTS_EXPRESSION = '(() => {' + COLLECT_PLUGIN_SLOTS_RAW + 'return rawEntries.map(e => e.iframe); })()';
+// Only renew the exact same lease. Navigation or a new owner/generation must
+// take the full path, where shouldIgnoreLease arbitrates before disposal.
+function disabledTouchExpression({ owner, generation }, plugin) {
+    const guard = plugin
+        ? 'if(window===window.top)return {value:false};if(document.documentElement?.dataset?.agUiPanelNative==="true")return {value:"NATIVE"};'
+        : 'if(window!==window.top||!window.electronNative||!window.nativeStorage)return {value:false};';
+    return '(()=>{' + guard +
+        'const active=window.' + (plugin ? '__antigravityUiPluginSurface' : '__antigravityUiRenderer') + ';' +
+        `if(!active?.empty||active.version!==${RENDERER_VERSION}||active.revision!==${RENDERER_REVISION}` +
+        `||active.generation!==${JSON.stringify(generation)}||active.owner!==${JSON.stringify(owner)})return {value:"NEED_FULL"};` +
+        'active.touch();return {value:"' + (plugin ? 'DISPOSED' : 'OK') + '"}})()';
+}
 const FAST_TOUCH_PREFIX =
     '(async (owner, generation, scanSlots) => {' +
     'const fail = value => ({ value, layout: null, hostColorScheme: null, pluginSlotScan: null });' +
@@ -778,6 +791,12 @@ export class WallpaperRuntime {
             connection.lastLayout = null;
             if (value === false) this.resetHostPluginState(connection);
         };
+        if (!payload.enabled && connection.installedKey === DISABLED_KEY) {
+            const { value } = await runEval(disabledTouchExpression(payload, false));
+            if (value === 'OK') return value;
+            clearFailedEval(value);
+            if (value !== 'NEED_FULL') return value;
+        }
         if (touchOnly && connection.installedKey === RENDERER_KEY && payload.enabled) {
             const { outcome, value } = await runEval(
                 FAST_TOUCH_PREFIX + JSON.stringify(payload.owner) + ',' + JSON.stringify(payload.generation) + ',' + (scanSlots ? 'true' : 'false') + ')'
@@ -820,7 +839,8 @@ export class WallpaperRuntime {
         this.resetHostPluginState(connection);
         if (hasWrappedValue) {
             applyOutcomeMeta(outcome);
-            connection.installedKey = (payload.enabled && (value === true || value === 'OK')) ? RENDERER_KEY : undefined;
+            connection.installedKey = (value === true || value === 'OK')
+                ? (payload.enabled ? RENDERER_KEY : DISABLED_KEY) : undefined;
             if (!connection.installedKey) connection.lastHostPayloadSig = undefined;
             return value;
         }
@@ -1022,9 +1042,9 @@ export class WallpaperRuntime {
     async evaluatePluginPanel(connection, payload) {
         const serializedPayload = JSON.stringify(payload);
         const wantActive = Boolean(payload.enabled && payload.sidebar?.alpha < 100);
-        if (connection.installedKey === RENDERER_KEY && wantActive) {
+        if (connection.installedKey === (wantActive ? RENDERER_KEY : DISABLED_KEY)) {
             const fastResult = await connection.command('Runtime.evaluate', {
-                expression: FAST_PLUGIN_EVAL_PREFIX + serializedPayload + ')',
+                expression: wantActive ? FAST_PLUGIN_EVAL_PREFIX + serializedPayload + ')' : disabledTouchExpression(payload, true),
                 returnByValue: true,
                 awaitPromise: true,
             });
@@ -1032,7 +1052,7 @@ export class WallpaperRuntime {
                 const fastOutcome = fastResult.result?.value;
                 const fastValue = fastOutcome && typeof fastOutcome === 'object' ? fastOutcome.value : fastOutcome;
                 if (fastValue !== 'NEED_FULL') {
-                    if (fastValue !== 'OK' && fastValue !== 'NATIVE') connection.installedKey = undefined;
+                    if (fastValue !== (wantActive ? 'OK' : 'DISPOSED') && fastValue !== 'NATIVE') connection.installedKey = undefined;
                     return fastOutcome && typeof fastOutcome === 'object'
                         ? fastOutcome
                         : { value: fastValue, colorScheme: null };
@@ -1051,7 +1071,8 @@ export class WallpaperRuntime {
         }
         const outcome = result.result?.value;
         const value = outcome && typeof outcome === 'object' ? outcome.value : outcome;
-        connection.installedKey = (wantActive && (value === 'OK' || value === 'NATIVE')) ? RENDERER_KEY : undefined;
+        connection.installedKey = (value === (wantActive ? 'OK' : 'DISPOSED') || value === 'NATIVE')
+            ? (wantActive ? RENDERER_KEY : DISABLED_KEY) : undefined;
         return outcome && typeof outcome === 'object' ? outcome : { value, colorScheme: null };
     }
 

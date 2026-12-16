@@ -620,6 +620,16 @@ try {
     assert.ok(iconAddJson.directory.endsWith('icons'), 'Icon library must live under data/icons');
     assert.equal(iconAddJson.icon.name, 'Luminous');
     assert.equal(iconAddJson.icons.length, 1);
+    const iconIndex = await fetch('http://127.0.0.1:' + webPort + '/api/icons?metadataOnly=1').then(r => r.json());
+    assert.equal(iconIndex.icons[0].id, iconAddJson.icon.id);
+    assert.equal('dataUrl' in iconIndex.icons[0], false, 'Metadata listing must not return image contents');
+    const readIcon = id => fetch('http://127.0.0.1:' + webPort + '/api/icons/read', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-sidecar-token': 'test' },
+        body: JSON.stringify({ id }),
+    });
+    assert.equal((await (await readIcon(iconAddJson.icon.id)).json()).dataUrl, iconData);
+    assert.equal((await readIcon('../settings.json')).status, 400);
     const iconDupRes = await fetch('http://127.0.0.1:' + webPort + '/api/icons', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-sidecar-token': 'test' },
@@ -687,6 +697,31 @@ try {
     await panel("document.querySelector('#discard').click()");
     await waitDiscard();
 
+    // Upload completes after the library response. Unlock the newly created cards as well.
+    await panel("document.querySelector('#tab-personalize').click()");
+    await until(() => panel("!document.querySelector('#icon-library-path').hidden && !document.querySelector('#icon-library-refresh').disabled"), 'Icon library not ready');
+    await panel(`(async () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 64;
+        canvas.getContext('2d').fillRect(10, 10, 44, 44);
+        const input = document.querySelector('#app-logo-input');
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([await new Promise(resolve => canvas.toBlob(resolve))], 'square.png', { type: 'image/png' }));
+        input.files = transfer.files;
+        input.dispatchEvent(new Event('change'));
+    })()`);
+    await until(() => panel("document.querySelectorAll('#icon-library-grid button').length === 3 && !document.querySelector('#save').disabled"), 'Uploaded icon missing');
+    assert.equal(await panel("document.querySelectorAll('#icon-library-refresh:disabled,#icon-library-grid button:disabled').length"), 0);
+    await panel("document.querySelector('.icon-library-card').scrollIntoView()");
+    await until(() => panel("document.querySelector('.icon-library-thumb img')?.naturalWidth > 0"), 'Thumbnail did not load');
+    await panel("document.querySelector('.icon-library-actions button:last-child').click()");
+    await until(() => panel("!document.querySelector('#home-logo-remove').disabled"), 'Using the uploaded icon failed');
+    await panel("document.querySelector('#discard').click()");
+    await waitDiscard();
+    await panel("document.querySelector('.icon-library-del').click()");
+    await until(() => panel("!document.querySelector('.icon-library-card')"), 'Library delete blocked after upload');
+    await panel("document.querySelector('#tab-wallpaper').click()");
+
     // Existing live dragging, latest slider burst, and no persistence
     await panel("window.liveDragCount=0;window.liveDragTimer=setInterval(()=>{const input=document.querySelector('#wallpaper-opacity');input.value=20+(window.liveDragCount++%20);input.dispatchEvent(new Event('input'));},20)");
     await until(async () => Number(await evaluate("getComputedStyle(window.testRoots.get(document.querySelector('#antigravity-ui-background')).querySelector('.image')).opacity")) < 0.4, 'Continuous dragging must update before pointer release');
@@ -719,6 +754,7 @@ try {
     assert.equal(disabledHost.outerShadow, 'none');
     assert.equal(await evaluate('window.titlebarOptions.color'), 'rgb(24, 25, 28)');
     assert.equal(await evaluate('window.__antigravityUiRenderer.empty'), true);
+    await evaluate('void (window.disabledLease = window.__antigravityUiRenderer)');
     assert.equal(await panel('getComputedStyle(document.documentElement).getPropertyValue("--ag-ui-sidebar-alpha").trim()'), '100%');
     assert.equal(await evaluate("getComputedStyle(document.querySelector('.z-\\\\[1\\\\]')).zIndex"), '1');
     assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-testid=\"autoscroll-viewport\"]')).isolation"), 'isolate');
@@ -729,6 +765,7 @@ try {
     assert.equal(await panel("document.querySelector('#preview').style.getPropertyValue('--preview-overview-backdrop').trim()"), 'none');
     await delay(1800);
     assert.equal(await evaluate("Boolean(document.querySelector('#antigravity-ui-background'))"), false, 'Standby heartbeat must not undo disabled preview');
+    assert.equal(await evaluate('window.disabledLease === window.__antigravityUiRenderer'), true, 'Disabled heartbeat should renew the same lease');
     assert.deepEqual((await surfaceState()).composerRgb, [255, 255, 255]);
 
     // Q4: Page.reload preserves in-memory draft, repopulates controls, enables #discard; clicking #discard restores saved state
@@ -2039,6 +2076,12 @@ try {
         assert.equal(atTop.proj1Clip, '', 'Unscrolled top project header below sticky header must not be clipped');
         assert.equal(atTop.row1Clip, '', 'Unscrolled row below sticky header must not be clipped');
         assert.equal(atTop.row3Clip, 'inset(100% 0px 0px)', 'Row hidden behind bottom-sticky-shelves must be clipped');
+        // Recycled virtual rows may move while neither the parent nor scrollTop changes.
+        await delay(100);
+        await evaluate("document.querySelector('#test-sticky-row3').style.transform='translateY(80px)'");
+        await until(async () => (await readStickyScroll()).row3Clip === '', 'Moved row remained clipped until scroll');
+        await evaluate("document.querySelector('#test-sticky-row3').style.transform='translateY(138px)'");
+        await until(async () => (await readStickyScroll()).row3Clip === 'inset(100% 0px 0px)', 'Moved row did not regain bottom clip');
 
         await evaluate(`(() => { const s = document.querySelector('#test-sticky-scroller'); s.scrollTop = 52; s.dispatchEvent(new Event('scroll')); })()`);
         const midScroll = await readStickyScroll();
@@ -3655,6 +3698,13 @@ try {
 
     const storeTestDir = join(directory, 'store-reload-check');
     const store = new SettingsStore(storeTestDir, profile);
+    await store.ensureIconsDir();
+    for (let i = 0; i < 53; i++) await writeFile(join(store.iconsDir, i + '.png'), Buffer.from(bitmap, 'base64'));
+    const index = await store.listIcons({ metadataOnly: true });
+    assert.equal(index.icons.length, 48);
+    const fullList = await store.listIcons();
+    assert.deepEqual(fullList.icons.map(item => item.id), index.icons.map(item => item.id));
+    assert.ok(fullList.icons.every(item => item.dataUrl === iconData));
     await store.save({ ...settings, opacity: 31 });
     assert.equal(await store.reloadIfChanged(), false);
     await delay(50);
@@ -3791,7 +3841,35 @@ try {
         assert.equal(delayedRuntime.timer, undefined);
     }
 
-    // Launch a lightweight Sidecar pointing at missing DevToolsActivePort to verify /api/repair-shortcuts + #repair-launch UI
+    // A filesystem error on first read must not poison future render attempts.
+    // The preceding clock-skew fixture deliberately left a future-dated disabled lease.
+    await evaluate('window.__antigravityUiRenderer?.dispose()');
+    const retryData = join(persistTestRoot, 'initial-read');
+    const retryPath = join(retryData, 'settings.json');
+    await mkdir(retryPath, { recursive: true });
+    const retryProbe = createServer();
+    await new Promise(resolve => retryProbe.listen(0, '127.0.0.1', resolve));
+    const retryPort = retryProbe.address().port;
+    await new Promise(resolve => retryProbe.close(resolve));
+    const retrySidecar = spawn(process.execPath, [join(project, 'sidecars', 'panel', 'main.mjs')], {
+        env: { ...environment, ANTIGRAVITY_SIDECAR_WEB_PORT: String(retryPort), ANTIGRAVITY_EXECUTABLE_DATA_DIR: retryData },
+        windowsHide: true, stdio: 'ignore',
+    });
+    try {
+        const url = 'http://127.0.0.1:' + retryPort + '/api/settings';
+        await until(async () => (await fetch(url)).status >= 500, 'Initial filesystem error did not reach the API');
+        await rm(retryPath, { recursive: true });
+        await writeFile(retryPath, JSON.stringify(settings));
+        const recovered = await fetch(url).then(r => r.json());
+        assert.equal(recovered.runtime.error, '');
+        assert.ok(recovered.runtime.windows > 0);
+        assert.equal(await evaluate('!!document.querySelector("#antigravity-ui-background")'), true);
+    } finally {
+        retrySidecar.kill('SIGTERM');
+        if (retrySidecar.exitCode === null && !retrySidecar.signalCode) await new Promise(resolve => retrySidecar.once('exit', resolve));
+    }
+
+    // Launch a lightweight Sidecar pointing at missing DevToolsActivePort to verify /api/repair-shortcuts + #repair-launch UI flow
     const missProbe = createServer();
     await new Promise(resolve => missProbe.listen(0, '127.0.0.1', resolve));
     const missPort = missProbe.address().port;
@@ -3856,6 +3934,16 @@ try {
         await mkdir(customHome, { recursive: true });
         await writeFile(join(customApp, 'Antigravity.exe'), '');
         await writeFile(join(customRes, 'app.asar'), origAsar);
+        const configFile = join(customHome, '.gemini', 'config', 'config.json');
+        const metadataBlocker = join(dirname(configFile), 'antigravity-ui.install.json');
+        await mkdir(metadataBlocker, { recursive: true });
+        const originalConfig = '{"plugins":{"other":{"enabled":true}}}';
+        await writeFile(configFile, originalConfig);
+        assert.throws(() => execFileSync(process.execPath, [join(project, 'manage.cjs'), 'install', customApp, customHome], { stdio: 'pipe' }));
+        assert.equal(await readFile(configFile, 'utf8'), originalConfig);
+        assert.equal(persistence.inspectAsarPersist(customApp).patched, false);
+        await assert.rejects(readFile(join(dirname(configFile), 'plugins', 'antigravity-ui', 'plugin.json')), { code: 'ENOENT' });
+        await rm(metadataBlocker, { recursive: true });
         execFileSync(process.execPath, [join(project, 'manage.cjs'), 'install', customApp, customHome], { stdio: 'pipe' });
         assert.equal(persistence.inspectAsarPersist(customApp).patched, true);
         const installMetaFile = join(customHome, '.gemini', 'config', 'antigravity-ui.install.json');
@@ -4347,6 +4435,19 @@ try {
             pluginRuntime.evaluatePluginPanel = origEvalPlugin;
         }
         assert.equal(disabledPassiveEvals, 0, 'Passive heartbeat within 3s while disabled must throttle placeholder lease renewal');
+        const disabledExpressions = [];
+        for (const conn of [...pluginRuntime.connections.values(), ...pluginRuntime.pluginConnections.values()]) {
+            if (conn.nonHost) continue;
+            conn.lastPluginDisabledAt = 0;
+            const original = conn.command.bind(conn);
+            conn.command = (method, params) => {
+                if (method === 'Runtime.evaluate') disabledExpressions.push(params.expression);
+                return original(method, params);
+            };
+        }
+        await pluginRuntime.update(false, false);
+        assert.ok(disabledExpressions.length >= 2, 'Expected both host and iframe lease renewals');
+        assert.ok(disabledExpressions.every(expr => expr.length < 2000), 'Disabled lease renewal must not resend the renderer');
         const afterDisable = await evalOn(pulseClient, '({ active: document.documentElement.getAttribute("data-ag-ui-panel-active"), bodyBg: getComputedStyle(document.body).backgroundColor })', 'pulse after disable');
         assert.equal(afterDisable.active, null);
         assert.equal(afterDisable.bodyBg, 'rgb(36, 36, 36)');

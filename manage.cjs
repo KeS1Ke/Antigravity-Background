@@ -266,10 +266,12 @@ async function manage() {
     let newMoved = false;
     let persistInfo;
     let shortcutInfo;
+    let before;
+    let publishedConfig;
     try {
         releaseUpdateLock = acquireUpdateDirLock(updateLock);
         safeDirectory(destination);
-        const before = fs.existsSync(configuration) ? fs.readFileSync(configuration) : null;
+        before = fs.existsSync(configuration) ? fs.readFileSync(configuration) : null;
         const config = before ? JSON.parse(before.toString('utf8').replace(/^\uFEFF/, '')) : {};
         if (!isPlainObject(config) ||
             (config.plugins != null && !isPlainObject(config.plugins)) ||
@@ -305,13 +307,26 @@ async function manage() {
         const now = fs.existsSync(configuration) ? fs.readFileSync(configuration) : null;
         if (Boolean(before) !== Boolean(now) || (before && !before.equals(now))) throw new Error('配置已被其他操作修改，请重试。');
         if (before) fs.writeFileSync(configuration + '.antigravity-ui.' + randomUUID() + '.bak', before, { flag: 'wx' });
-        replace(configuration, JSON.stringify(config, null, 2) + '\n');
+        const nextConfig = Buffer.from(JSON.stringify(config, null, 2) + '\n');
+        replace(configuration, nextConfig);
+        publishedConfig = nextConfig;
         if (command === 'install') {
             replace(installMetaPath, Buffer.from(JSON.stringify({ installation: resolve(installation) }, null, 2) + '\n', 'utf8'));
         } else {
             fs.rmSync(installMetaPath, { force: true });
         }
     } catch (error) {
+        if (publishedConfig) {
+            try {
+                if (!fs.readFileSync(configuration).equals(publishedConfig)) {
+                    throw new Error('配置已被其他操作修改，保留外部变更。');
+                }
+                if (before === null) fs.unlinkSync(configuration);
+                else replace(configuration, before);
+            } catch (restoreError) {
+                console.error('回滚配置失败：' + restoreError.message);
+            }
+        }
         if (command === 'install' && persistInfo?.status === 'patched') {
             try { restoreAsarPersist(installation); } catch {}
         }
