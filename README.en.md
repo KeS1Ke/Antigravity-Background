@@ -6,7 +6,7 @@
 
 **Full-Window Wallpaper & Frosted Glass Surface Customization Plugin for Antigravity on Windows**
 
-[![Version](https://img.shields.io/badge/version-0.3.14-5b8def?style=flat-square)](plugin.json)
+[![Version](https://img.shields.io/badge/version-0.3.15-5b8def?style=flat-square)](plugin.json)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078d4?style=flat-square)](#installation--entry-points)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2022-3c873a?style=flat-square)](#installation--entry-points)
 [![Runtime](https://img.shields.io/badge/runtime-Sidecar%20%2B%20CDP-7b61ff?style=flat-square)](docs/adr/0001-live-preview.md)
@@ -20,44 +20,46 @@
 
 ---
 
-**Antigravity Background** (plugin ID `antigravity-ui`) provides a live visual settings panel in the right auxiliary sidebar via Antigravity's official Sidecar extension API. Across all panel widths it uses a unified **top persistent live window preview + bottom 4 top-level categories (Wallpaper / Sidebars / Conversation Surfaces / Personalize)** layout with bidirectional preview highlight and click-to-jump navigation. It supports full-window custom wallpapers, four layout modes, interactive drag-and-zoom preview, independent transparency and backdrop blur for the **Left Sidebar / Right Panel / Overview & Menus**, independent or synchronized layered depth with a hollow outer ring for the **Conversation Window (Composer + User Message Bubble + Navigator & Sidebar Hover Preview Cards) / Selected Sidebar Row**, monochrome brand icon customization, automatic dark/light theme adaptation, end-to-end performance optimizations, and reversible dual-layer persistence across restarts.
+**Antigravity Background** adds wallpaper, sidebar, conversation surface and icon controls to Antigravity’s right panel. Changes appear immediately in the main window. **Save Settings** writes them to disk. **Revert** restores the last saved look.
 
 ## Showcase
 
-### Full-Window Wallpaper, Custom Monochrome Icons & Frosted Workspace
+### Wide panels · Preview and adjust side by side
 
-> The wallpaper spans the entire window—including the title bar and left sidebar—while keeping custom monochrome brand icons, conversation navigator dots, split sash handles, independent Overview overlays, third-party right-sidebar plugin panels, and the `v0.3.12` 4-category settings UI crisp and interactive.
+At 720 px and above, the preview stays on the left while settings scroll independently on the right. From 900 px, the columns split the available width 52/48. Click a sidebar, the composer or an overlay in the preview to jump to its controls.
 
-![Full-window wallpaper with live right-sidebar settings panel](docs/images/workspace-showcase.png)
+![Dark two-column layout with wallpaper preview and all seven wallpaper controls](docs/images/settings-panel-dark.png)
 
-### Unified Top-Preview 4-Category Panel & 1:1 Drag Modal
+- **Change wallpaper** by dropping a PNG, JPG or WebP on the preview or choosing a file. The panel shows the processed dimensions, format and size.
+- **Fine-tune** a value in the field next to each slider. Use ↑ / ↓ to adjust, Enter to confirm or Esc to cancel an edit. Double-click a slider to reset that parameter.
+- **Adjust framing** with the expand icon or Drag Adjust. Drag to pan and scroll to zoom in the enlarged view. The inline preview stays fixed for click-to-jump navigation.
+
+### Narrow panels · Keep the preview in sight
+
+Below 720 px the preview moves above the controls. Below 480 px the toolbar and controls become more compact. All four categories and the footer stay within reach.
 
 <table>
   <tr>
-    <td align="center" width="33.3%">
-      <img src="docs/images/settings-panel-dark.png" alt="Dark theme settings panel (Conversation Surfaces synced)" width="100%" />
-      <br />
-      <sub><b>Dark Theme · Conversation Surfaces (Synced)</b><br />Unified top 1:1 live preview + 4 top-level tabs with bidirectional region highlight; synced Selected Row collapses into a compact one-line bar</sub>
-    </td>
-    <td align="center" width="33.3%">
-      <img src="docs/images/settings-panel-light.png" alt="Light theme settings panel (Independent colors expanded)" width="100%" />
-      <br />
-      <sub><b>Light Theme · Conversation Surfaces (Independent)</b><br />Click <b>Adjust Independently</b> to unlock separate hollow-ring colors &amp; blur for Selected Sidebar Row alongside independent Overview &amp; Menus</sub>
-    </td>
-    <td align="center" width="33.3%">
-      <img src="docs/images/settings-panel-personalize.png" alt="Personalize category (Monochrome brand icons and theme)" width="100%" />
-      <br />
-      <sub><b>Personalize · Monochrome Icons &amp; Theme</b><br />Auto-converts uploads into transparent monochrome masks tinted by <code>currentColor</code>, with one-click sync, size, opacity, and fade controls</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" colspan="3">
-      <img src="docs/images/drag-preview-modal.png" alt="Interactive drag preview modal" width="84%" />
-      <br />
-      <sub><b>Interactive 1:1 Drag Preview Modal</b> · Syncs with host window aspect ratio &amp; pane widths, supporting mouse drag, arrow-key nudging, wheel zoom, and UI overlay toggle</sub>
-    </td>
+    <td align="center" width="50%"><img src="docs/images/settings-panel-narrow.png" alt="Narrow wallpaper controls" width="356" /><br /><b>Wallpaper and framing</b></td>
+    <td align="center" width="50%"><img src="docs/images/settings-panel-personalize.png" alt="Narrow icon and watermark settings" width="356" /><br /><b>Icons and watermark</b></td>
   </tr>
 </table>
+
+<details>
+<summary>Light theme, independent colors and drag controls</summary>
+
+![Conversation surfaces and selected row colors in light mode](docs/images/settings-panel-light.png)
+
+![Drag and zoom at the host window aspect ratio](docs/images/drag-preview-modal.png)
+
+</details>
+
+<details>
+<summary>Full-window wallpaper and frosted surfaces in an earlier workspace layout</summary>
+
+![Full-window wallpaper](docs/images/workspace-showcase.png)
+
+</details>
 
 ---
 
@@ -65,10 +67,10 @@
 
 | Module | Description | Range / Default Behavior |
 | --- | --- | --- |
-| **4 Top-Level Categories & Preview Linkage** | Persistent top live window preview (with quick "Drag Adjust" trigger in the header) paired with 4 evenly distributed top-level tabs (**Wallpaper / Sidebars / Conversation Surfaces / Personalize**); hovering/focusing a section highlights its region in the preview, and clicking a preview region jumps straight to that category and section | Zero overflow on narrow sidebars (with horizontal scroll fallback on ultra-narrow viewports); tracks embedded right-panel opacity seamlessly |
+| **4 Top-Level Categories & Preview Linkage** | Responsive live window preview paired with 4 evenly distributed top-level tabs (**Wallpaper / Sidebars / Conversation Surfaces / Personalize**); hovering/focusing a section highlights its region in the preview, and clicking a preview region jumps straight to that category and section | Zero overflow on narrow sidebars (with horizontal scroll fallback on ultra-narrow viewports); tracks embedded right-panel opacity seamlessly |
 | **Wallpaper & Layout** | Supports local **PNG / JPG / WebP** images (auto-resized up to `2560px` on the longest edge with alpha preserved) and **Fill / Stretch / Fit / Tile** modes | Fill · Stretch · Fit (default) · Tile |
 | **Fine-Grained Controls** | Horizontal position (`0–100%`), vertical position (`0–100%`), scale (`20–220%`), blur (`0–30 px`), opacity (`0–100%`), brightness (`30–140%`), left fade (`0–95%`) | Responsive container-query sizing (`cqw` / `cqh`) keeps framing consistent across monitors, DPI changes, and fullscreen/windowed resizing; live preview on every input |
-| **Interactive Drag Modal** | Persistent preview renders a 1:1 miniature of the real Antigravity window (clickable to jump to sections without accidental drag); clicking "Drag Adjust" in the preview header or Position & Framing opens a modal canvas for drag panning and scroll-wheel zooming | Non-tile modes enforce a `100%` effective scale floor and clamp panning to available overflow so edges never expose blank gaps |
+| **Interactive Drag Modal** | Persistent preview renders a 1:1 miniature of the real Antigravity window (clickable to jump to sections without accidental drag); clicking the expand icon or Drag Adjust below the preview opens a modal canvas for drag panning and scroll-wheel zooming | Non-tile modes enforce a `100%` effective scale floor and clamp panning to available overflow so edges never expose blank gaps |
 | **Left Sidebar Surface** | Independent toggle for surface fill, opacity (`0–100%`), and backdrop blur (`0–30 px`) | Single flat glass layer covering the docked/peek/drawer sidebar, clearing nested sticky `.bg-sidebar` blocks and top inner shadow seams |
 | **Right Panel Surface** | Independent toggle for surface fill, opacity (`0–100%`), and backdrop blur (`0–30 px`) | Covers `[data-side-panel-body]` cleanly (compatible with `[data-has-browser-hole]`) and automatically adapts third-party cross-origin Sidecar UI & MCP App OOPIF panels inside the right sidebar |
 | **Conversation Window / Selected Row** | Grouped under **Conversation Surfaces** with native layered depth, fill toggle, outer/inner hex colors, opacity, and blur; when synced (default), Selected Sidebar Row collapses into a compact bar with an **Adjust Independently** button, and when unsynced expands with a **Sync to Conversation Window** action | In layered mode, the outer color renders exclusively as a hollow `3–4px` outer ring + `1px` border (`mask-composite: exclude`) without tinting the inner card; tweak independently or keep synced |
@@ -225,7 +227,7 @@ antigravity-UI/
 │   ├── updater.mjs                 # GitHub Release SemVer updater, SHA-256 & hot reload
 │   ├── archive.mjs                 # Safe ZIP / TAR.GZ extraction & runtime manifest check
 │   ├── sdk.mjs                     # Sidecar SDK loader
-│   ├── index.html                  # Top-preview + 4-category panel, drag preview & update modal markup
+│   ├── index.html                  # Responsive preview and four-category panel, drag preview & update modal markup
 │   ├── styles.css                  # Light/dark theme & embedded panel styles
 │   └── app.js                      # Live preview, BroadcastChannel sync & UI controllers
 ├── docs/

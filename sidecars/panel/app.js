@@ -196,6 +196,9 @@
 
     const status = find('#status');
     const imageInput = find('#image');
+    const imageInfo = find('#image-info');
+    const imageThumbnail = find('#image-thumbnail');
+    const chooseLabel = find('#choose-label');
     const retryLoad = find('#retry-load');
     const repairLaunch = find('#repair-launch');
     const discard = find('#discard');
@@ -791,6 +794,7 @@
         let span = !dragModal.hidden ? dragSpan(dragStage) : null;
         const locked = !ready || busy;
         const actionLocked = locked || saving;
+        status.dataset.state = !ready ? 'loading' : hasDraft ? 'draft' : 'saved';
         syncIconLibraryButtons();
         const draggable = canDragWallpaper();
         enabledInput.checked = settings.enabled;
@@ -868,15 +872,19 @@
             button.setAttribute('aria-pressed', String(button.dataset.mode === settings.mode));
         }
         const currentMinScale = minScale();
-        for (const { id, input, output, unit, getValue, isDisabled } of sliders) {
-            if (id === 'scale') input.min = currentMinScale;
+        for (const { id, input, number, getValue, isDisabled } of sliders) {
+            if (id === 'scale' && input.min !== String(currentMinScale)) input.min = number.min = currentMinScale;
             const value = getValue();
-            input.value = value;
-            output.value = value + unit;
-            input.disabled = locked || isDisabled();
+            if (input.valueAsNumber !== value) input.value = value;
+            if (number !== document.activeElement && number.valueAsNumber !== value) number.value = value;
+            const disabled = locked || isDisabled();
+            if (input.disabled !== disabled) input.disabled = number.disabled = disabled;
         }
         if (previewImage !== settings.image) {
             previewImage = settings.image;
+            chooseLabel.textContent = previewImage ? '更换图片' : '选择图片';
+            imageInfo.textContent = previewImage ? '正在读取…' : 'PNG / JPG / WebP';
+            imageThumbnail.replaceChildren();
             brokenPreviewImage = '';
             const bg = previewImage ? 'url("' + previewImage + '")' : 'none';
             for (const wp of wallpaperEls) wp.style.setProperty('--image', bg);
@@ -897,6 +905,13 @@
                         naturalWidth = img.naturalWidth;
                         naturalHeight = img.naturalHeight;
                         loadedImageEl = img;
+                        img.alt = '';
+                        imageThumbnail.replaceChildren(img);
+                        const format = captured.slice(11, captured.indexOf(';')).toUpperCase();
+                        const bytes = (captured.length - captured.indexOf(',') - 1) * 3 / 4 -
+                            (captured.endsWith('==') ? 2 : captured.endsWith('=') ? 1 : 0);
+                        const size = bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
+                        imageInfo.textContent = naturalWidth + ' × ' + naturalHeight + ' · ' + (format === 'WEBP' ? 'WebP' : format) + ' · ' + size;
                         if (naturalWidth > 0 && naturalHeight > 0) {
                             const aspect = String(Number((naturalWidth / naturalHeight).toFixed(6)));
                             for (const frame of stages) frame.style.setProperty('--ag-ui-image-aspect', aspect);
@@ -911,6 +926,7 @@
                 img.onerror = () => {
                     if (previewImage === captured) {
                         brokenPreviewImage = captured;
+                        imageInfo.textContent = '无法读取图片';
                         loadedImageEl = null;
                         for (const frame of stages) frame.style.removeProperty('--ag-ui-image-aspect');
                         for (const wp of wallpaperEls) wp.style.setProperty('--image', 'none');
@@ -1259,24 +1275,50 @@
     function addSlider({ id, option, container, getValue, onInput, isDisabled }) {
         const row = document.createElement('div');
         row.className = 'slider';
-        const caption = document.createElement('div');
-        caption.className = 'slider-label';
         const label = document.createElement('label');
+        label.className = 'slider-label';
         label.textContent = option.label;
         label.htmlFor = 'wallpaper-' + id;
-        const output = document.createElement('output');
         const input = document.createElement('input');
         input.id = label.htmlFor;
         input.type = 'range';
         input.min = option.min;
         input.max = option.max;
         input.value = option.value;
-        input.disabled = true;
+        const field = document.createElement('div');
+        field.className = 'slider-field';
+        const number = document.createElement('input');
+        number.type = 'number';
+        number.id = 'number-' + id;
+        number.setAttribute('aria-label', option.label + ' ' + option.unit);
+        number.min = input.min;
+        number.max = input.max;
+        number.disabled = input.disabled = true;
+        field.append(number, option.unit.trim());
+        const commit = raw => {
+            const value = Number.isFinite(raw) ? Math.max(+input.min, Math.min(+input.max, Math.round(raw))) : getValue();
+            number.value = value;
+            if (value !== getValue()) onInput(value);
+        };
+        number.addEventListener('change', () => commit(number.valueAsNumber));
+        number.addEventListener('blur', () => { number.value = getValue(); });
+        number.addEventListener('keydown', event => {
+            if (event.key === 'Enter' || event.key === 'Escape') {
+                event.preventDefault();
+                if (event.key === 'Escape') number.value = getValue();
+                else commit(number.valueAsNumber);
+                number.blur();
+            } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                event.preventDefault();
+                commit((Number.isFinite(number.valueAsNumber) ? number.valueAsNumber : getValue()) + (event.key === 'ArrowUp' ? 1 : -1));
+            }
+        });
+        input.title = '双击恢复默认值';
+        input.addEventListener('dblclick', () => commit(option.value));
         input.addEventListener('input', () => onInput(input.valueAsNumber));
-        caption.append(label, output);
-        row.append(caption, input);
+        row.append(label, input, field);
         find(container).append(row);
-        sliders.push({ id, input, output, unit: option.unit, getValue, isDisabled });
+        sliders.push({ id, input, number, getValue, isDisabled });
     }
 
     function applySurfaceField(prefix, suffix, value) {
@@ -2037,9 +2079,8 @@
     }
 
     function bindFileUpload(inputEl, { loadingText, errorText, handle }) {
-        inputEl.addEventListener('change', async () => {
-            const file = inputEl.files[0];
-            if (!file) return;
+        const upload = async file => {
+            if (!file || inputEl.disabled) return;
             busy = true;
             render();
             message(loadingText);
@@ -2057,6 +2098,23 @@
                 inputEl.value = '';
                 if (!didChange) render();
             }
+        };
+        inputEl.addEventListener('change', () => upload(inputEl.files[0]));
+        if (inputEl !== imageInput) return;
+        const dropZone = find('.preview-panel');
+        dropZone.addEventListener('dragover', event => {
+            if (!event.dataTransfer.types.includes('Files')) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = inputEl.disabled ? 'none' : 'copy';
+            dropZone.classList.toggle('drag-over', !inputEl.disabled);
+        });
+        dropZone.addEventListener('dragleave', event => {
+            if (!dropZone.contains(event.relatedTarget)) dropZone.classList.remove('drag-over');
+        });
+        dropZone.addEventListener('drop', event => {
+            event.preventDefault();
+            dropZone.classList.remove('drag-over');
+            void upload(event.dataTransfer.files[0]);
         });
     }
 

@@ -1042,6 +1042,33 @@ try {
     assert.equal(await panel("document.querySelector('[data-mode=tile]').getAttribute('aria-pressed')"), 'true');
     assert.equal(await panel("document.querySelector('#wallpaper-x').value"), '78');
 
+    await panel(`(() => {
+        const number = document.querySelector('#number-x');
+        number.value = '36';
+        number.dispatchEvent(new Event('change'));
+    })()`);
+    await until(async () => (await fetch(settingsUrl).then(r => r.json())).settings.x === 36, 'Numeric input must use live preview');
+    await panel("document.querySelector('#wallpaper-x').dispatchEvent(new MouseEvent('dblclick'))");
+    assert.equal(await panel("document.querySelector('#number-x').value"), '78');
+    await panel(`(() => {
+        const number = document.querySelector('#number-y');
+        number.focus();
+        number.value = '120';
+        number.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    })()`);
+    assert.equal(await panel("document.querySelector('#wallpaper-y').value"), '100', 'Numeric edit must respect range limits');
+    await panel("document.querySelector('#reset').click()");
+    await panel(`(async () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 124;
+        canvas.height = 64;
+        canvas.getContext('2d').fillRect(0, 0, 124, 64);
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([await new Promise(resolve => canvas.toBlob(resolve))], 'dropped.png', { type: 'image/png' }));
+        document.querySelector('#preview').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+    })()`);
+    await until(() => panel("document.querySelector('#image-info').textContent.includes('124 × 64') && document.querySelector('#image-info').textContent.includes('WebP')"), 'Dropped image must use the upload pipeline');
+
     await panel(`(async () => {
         const canvas = document.createElement('canvas');
         canvas.width = 3200;
@@ -1276,7 +1303,7 @@ try {
     assert.equal(embeddedState.overflow, false, '320px embedded footer with discard button must not overflow horizontally');
     assert.equal(await iframe("document.querySelectorAll('.settings-panel:not([hidden])').length"), 1, 'First category starts active');
     assert.equal(await iframe("document.querySelector('.category-tab[aria-selected=true]')?.dataset.category"), 'wallpaper', 'Wallpaper category starts selected');
-    for (const width of [320, 1152]) {
+    for (const width of [320, 479, 480, 719, 720, 899, 900, 1087, 1152]) {
         await evalOn(embedClient, `document.querySelector('#panel-frame').style.width='${width}px'`, 'Resize embedded sidebar');
         await until(() => iframe(`innerWidth === ${width}`), 'Embedded sidebar did not resize');
         const categoryChecks = await iframe(`(() => {
@@ -1290,7 +1317,10 @@ try {
             const listBounds = list.getBoundingClientRect();
             const barBounds = bar.getBoundingClientRect();
             const panelsBounds = panelsWrap.getBoundingClientRect();
-            const positioned = panelBounds.bottom <= listBounds.top + 1;
+            const positioned = innerWidth >= 720
+                ? panelBounds.right <= listBounds.left && Math.abs(panelBounds.top - listBounds.top) <= 1
+                : panelBounds.bottom <= listBounds.top + 1;
+            const footer = document.querySelector('footer').getBoundingClientRect();
             const stackedControls = barBounds.bottom <= panelsBounds.top + 1;
             let wheelScrolled = true;
             if (tablist.scrollWidth > tablist.clientWidth + 1) {
@@ -1310,14 +1340,15 @@ try {
                     panel?.dataset.category === tab.dataset.category &&
                     panelRect.width > 0 && panelRect.height > 0 &&
                     panelRect.top >= barBounds.bottom &&
-                    document.documentElement.scrollWidth <= innerWidth &&
+                    document.documentElement.scrollWidth <= innerWidth && panelsWrap.scrollWidth <= panelsWrap.clientWidth + 1 &&
+                    panelsBounds.height > 100 && panelsBounds.bottom <= footer.top + 1 && footer.bottom <= innerHeight + 1 &&
                     !list.contains(preview) && initial.width > 0 && initial.height > 0 &&
                     preview.getBoundingClientRect().top === initial.top && initial.top >= 0 &&
                     initial.bottom <= innerHeight && positioned && stackedControls && wheelScrolled;
             });
         })()`);
         assert.equal(categoryChecks.length, 4);
-        assert(categoryChecks.every(Boolean), `${width}px: stacked top-preview layout and 4-category bar must switch panels cleanly and fit the sidebar`);
+        assert(categoryChecks.every(Boolean), `${width}px: responsive preview, four categories and footer must fit the sidebar (${categoryChecks})`);
         await iframe("document.querySelector('#tab-wallpaper').click()");
     }
     await evalOn(embedClient, "document.querySelector('#panel-frame').style.width='320px'", 'Restore narrow sidebar');
