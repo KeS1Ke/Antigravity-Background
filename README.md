@@ -6,7 +6,7 @@
 
 **Windows 版 Antigravity 全窗壁纸与磨砂表面定制插件**
 
-[![Version](https://img.shields.io/badge/version-0.3.15-5b8def?style=flat-square)](plugin.json)
+[![Version](https://img.shields.io/badge/version-0.3.16-5b8def?style=flat-square)](plugin.json)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078d4?style=flat-square)](#安装与入口)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2022-3c873a?style=flat-square)](#安装与入口)
 [![Runtime](https://img.shields.io/badge/runtime-Sidecar%20%2B%20CDP-7b61ff?style=flat-square)](docs/adr/0001-live-preview.md)
@@ -72,7 +72,7 @@
 | **精细参数调节** | 水平位置（`0–100%`）、垂直位置（`0–100%`）、缩放（`20–220%`）、模糊（`0–30 px`）、不透明度（`0–100%`）、亮度（`30–140%`）、左侧渐隐（`0–95%`） | 全模式基于容器查询（`cqw` / `cqh`）按窗口等比自适应，切屏、变分辨率/DPI 及全屏↔窗口化均保持位置与比例一致；修改即刻实时预览 |
 | **弹窗拖拽预览** | 常驻「实时预览」按真实 Antigravity 窗口宽高比与分栏比例等比渲染（点击区域可跳转对应设置，不误触发拖拽）；点击预览区的放大图标或「拖拽调整」弹出交互画布，支持自由拖拽与滚轮缩放 | 非平铺模式缩放实效下限 `100%`，位移按可移动余量贴边限位，防止露出未覆盖留白 |
 | **左侧边栏表面** | 独立控制「显示底色」、底色不透明度（`0–100%`）与背景模糊（`0–30 px`） | 单层平滑覆盖左侧栏，透明化内部吸顶 `.bg-sidebar` 色块与悬停渐变，消除顶部内阴影接缝 |
-| **右侧面板表面** | 独立控制「显示底色」、底色不透明度（`0–100%`）与背景模糊（`0–30 px`） | 单层覆盖标签栏下方 `[data-side-panel-body]`（兼容 `[data-has-browser-hole]`），并通过底层跨源 OOPIF 适配同步支持右侧栏内的第三方 Sidecar UI 与 MCP App 插件面板 |
+| **右侧面板表面** | 独立控制「显示底色」、底色不透明度（`0–100%`）与背景模糊（`0–30 px`） | 单层覆盖标签栏下方 `[data-side-panel-body]`（含内置文件树侧栏 `[data-testid="tab-file-tree-sidebar"]`、子代理/终端侧栏及右侧栏更多操作下拉菜单 `[data-testid="more-actions-overflow"]`，兼容 `[data-has-browser-hole]`），并通过底层跨源 OOPIF 适配同步支持右侧栏内的第三方 Sidecar UI 与 MCP App 插件面板 |
 | **会话窗口 / 左侧栏选中会话** | 归入「会话浮层」同屏呈现，控制「原版分层级感」「显示底色」、外圈/内部 hex 颜色、不透明度与模糊；开启「同时应用于左侧栏选中会话」（默认开启）时选中会话折叠为一行紧凑状态条，点击「独立调整」展开并支持一键「同步至会话窗口」 | 分层模式下外圈颜色通过镂空环带仅着色最外层 `3–4px` 薄边与 `1px` 描边（不穿透内部卡片），可独立微调或一键同步 |
 | **Overview 面板** | 独立扁平控制卡：支持「显示底色」、外圈/内部 hex 颜色、底色不透明度与背景模糊 | 独立覆盖 4 类 Overview 面板宿主、左上角应用菜单及右上角三点更多操作下拉菜单（含二/三级及以上子菜单，首帧即呈完整毛玻璃无透明延迟），从不与输入框/对话框同步 |
 | **图标自定义与图标库** | 左上角标题栏与欢迎页中央单色图标上传、一键同步、恢复默认，以及中央图标隐藏、尺寸、水印不透明度、底部渐隐开关与 `data/icons/` 已存图标库（升级不覆盖，支持直接放图刷新选用或删除） | 自动去底转单色透明 Mask；左上角图标采用 `48px` 紧阈值实色编码并固定 100% `var(--foreground)` 前景亮度（不可调透明），中央图标保留原生渐隐水印质感 |
@@ -139,7 +139,7 @@ Antigravity 桌面端仅在开启本地环回调试端口（`--remote-debugging-
 
 ## 原生交互与兼容修复
 
-针对全窗壁纸层（`z-index: 1000`）与半透明内容区抬升后可能带来的原生界面兼容问题，渲染器（`version = 18 / revision = 45`）持续做了系统性适配：
+针对全窗壁纸层（`z-index: 1000`）与半透明内容区抬升后可能带来的原生界面兼容问题，渲染器（`version = 18 / revision = 46`）持续做了系统性适配：
 
 - **左侧栏吸顶分组头与底部吸底架滚动裁剪防重叠**：透明化嵌套 `.bg-sidebar` 保持壁纸连续透出后，为 `[data-testid="conversation-list-sidebar"]`（虚拟列表）及左侧栏内 `.sticky.bg-sidebar` 容器建立基于 `computeSidebarItemClip` 的增量 `clip-path` 裁剪——仅对实际越过吸顶分组头（如 `Projects`）下沿或 `[data-testid="bottom-sticky-shelves"]` 上沿的条目精确裁切重叠区域（保留非重叠条目无 `clip-path` 以免建立 Backdrop Root 影响选中行毛玻璃，并在更高 `z-index` 的后续分组头顶出当前吸顶头时平滑裁切旧吸顶头底部），兼顾壁纸全透、视觉与点击命中防重叠，并在卸载或停用时完整还原。
 

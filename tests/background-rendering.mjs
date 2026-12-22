@@ -2987,7 +2987,8 @@ try {
                 '  <div id="subagent-bottom-fade" class="absolute bottom-0 inset-x-4 z-10 pointer-events-none" style="position:absolute;bottom:0;height:48px;background:linear-gradient(to top, rgb(60, 59, 59), transparent)"></div>' +
                 '</div>' +
                 '<div data-testid="subagent-tab-sidebar" style="background:rgb(60, 59, 59)"></div>' +
-                '<div data-testid="terminals-and-tasks-sidebar" style="background:rgb(60, 59, 59)"></div>';
+                '<div data-testid="terminals-and-tasks-sidebar" style="background:rgb(60, 59, 59)"></div>' +
+                '<div data-testid="tab-file-tree-sidebar" style="background:rgb(60, 59, 59)"></div>';
             sideBody.appendChild(sideQuestionHost);
             cleanup.push(() => sideQuestionHost.remove());
 
@@ -3178,6 +3179,7 @@ try {
                 subagentFadeBg: getComputedStyle(sideQuestionHost.querySelector('#subagent-bottom-fade')).backgroundColor,
                 subagentSideBg: getComputedStyle(sideQuestionHost.querySelector('[data-testid="subagent-tab-sidebar"]')).backgroundColor,
                 terminalSideBg: getComputedStyle(sideQuestionHost.querySelector('[data-testid="terminals-and-tasks-sidebar"]')).backgroundColor,
+                fileTreeSideBg: getComputedStyle(sideQuestionHost.querySelector('[data-testid="tab-file-tree-sidebar"]')).backgroundColor,
             };
         } finally {
             while (cleanup.length) cleanup.pop()();
@@ -3225,6 +3227,7 @@ try {
     assert.equal(stackingChecks.subagentFadeBg, 'rgba(0, 0, 0, 0)');
     assert.equal(stackingChecks.subagentSideBg, 'rgba(0, 0, 0, 0)', 'Subagent tab sidebar must stay transparent inside right side panel');
     assert.equal(stackingChecks.terminalSideBg, 'rgba(0, 0, 0, 0)', 'Terminals and tasks sidebar must stay transparent inside right side panel');
+    assert.equal(stackingChecks.fileTreeSideBg, 'rgba(0, 0, 0, 0)', 'File tree sidebar must stay transparent inside right side panel');
 
     // Regression: title-menu-bar items, main-content-header content, and HOME_VIEW (.agy-home) greeting must rise above wallpaper (z-index: 1000) without trapping z-[8000] menus or elevating bar backgrounds
     const headerAndHomeChecks = await evaluate(`(() => {
@@ -3459,6 +3462,11 @@ try {
         appTrigger.setAttribute('data-testid', 'app-logo-menu-trigger');
         appTrigger.setAttribute('aria-haspopup', 'menu');
         document.querySelector('.agy-inset-shell').append(appTrigger);
+        const rightMoreTrigger = document.createElement('button');
+        rightMoreTrigger.id = 'test-right-more-trigger';
+        rightMoreTrigger.setAttribute('data-testid', 'more-actions-overflow');
+        rightMoreTrigger.setAttribute('aria-haspopup', 'menu');
+        document.querySelector('.agy-sheet [data-side-panel-body]').append(rightMoreTrigger);
         const portal = document.createElement('div');
         portal.id = 'test-base-ui-portal';
         portal.setAttribute('data-base-ui-portal', '');
@@ -3485,6 +3493,10 @@ try {
             '  <div id="test-app-menu" data-testid="app-logo-menu" role="menu" aria-labelledby="test-app-logo-trigger" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4);backdrop-filter:blur(20px)">' +
             '    <div id="test-app-zoom-trigger" data-testid="app-logo-menu-zoom-trigger" role="menuitem" aria-haspopup="menu">Zoom</div>' +
             '  </div>' +
+            '  <div id="test-right-more-menu" role="menu" aria-labelledby="test-right-more-trigger" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4);backdrop-filter:blur(20px)">' +
+            '    <div role="menuitem">Copy Content</div>' +
+            '    <div id="test-right-more-sub-trigger" role="menuitem" aria-haspopup="menu">More</div>' +
+            '  </div>' +
             '</div>';
         const extSubPortal = document.createElement('div');
         extSubPortal.id = 'test-ext-sub-portal';
@@ -3492,13 +3504,16 @@ try {
         extSubPortal.innerHTML =
             '<div id="test-more-ext-sub" role="menu" aria-labelledby="test-more-sub-trigger" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">External Submenu</div>' +
             '<div id="test-more-ctrl-l3" role="menu" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">Level 3 Controlled</div>' +
-            '<div id="test-app-zoom-sub" data-testid="app-logo-menu-zoom-submenu" role="menu" aria-labelledby="test-app-zoom-trigger" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">Zoom Submenu</div>';
+            '<div id="test-app-zoom-sub" data-testid="app-logo-menu-zoom-submenu" role="menu" aria-labelledby="test-app-zoom-trigger" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">Zoom Submenu</div>' +
+            '<div id="test-right-more-ext-sub" role="menu" aria-labelledby="test-right-more-sub-trigger" class="agy-overlay surface-glass" style="background:rgb(18,19,22);border:1px solid rgb(80,80,80);box-shadow:0 8px 24px rgba(0,0,0,0.4)">Right Panel Submenu</div>';
         document.body.append(extSubPortal);
     })()`);
-    await until(() => evaluate('["#test-more-menu","#test-more-nested-sub","#test-more-nested-l3","#test-more-ext-sub","#test-more-ctrl-l3","#test-app-menu","#test-app-zoom-sub"].every(s => document.querySelector(s)?.getAttribute("data-ag-ui-overview-surface") === "true")'), 'Top-right more-actions / top-left app menu and Level-2/3 submenus did not receive data-ag-ui-overview-surface');
+    await until(() => evaluate('["#test-more-menu","#test-more-nested-sub","#test-more-nested-l3","#test-more-ext-sub","#test-more-ctrl-l3","#test-app-menu","#test-app-zoom-sub"].every(s => document.querySelector(s)?.getAttribute("data-ag-ui-overview-surface") === "true") && ["#test-right-more-menu","#test-right-more-ext-sub"].every(s => document.querySelector(s)?.getAttribute("data-ag-ui-right-panel-menu") === "true")'), 'Top-right more-actions / top-left app menu or right-panel more-actions menus did not receive surface attributes');
     const moreMenuChecks = await evaluate(`(() => {
         const overviewHost = document.querySelector('[data-testid="overview-panel-host-overlay"]');
         const ovCs = getComputedStyle(overviewHost);
+        const sideBody = document.querySelector('.agy-sheet [data-side-panel-body]');
+        const sideCs = getComputedStyle(sideBody);
         const readMenu = sel => {
             const el = document.querySelector(sel);
             const cs = getComputedStyle(el);
@@ -3510,6 +3525,8 @@ try {
                 shadow: cs.boxShadow,
                 beforeBg: before.backgroundColor,
                 beforeBlur: before.backdropFilter,
+                ovAttr: el.getAttribute('data-ag-ui-overview-surface'),
+                rpAttr: el.getAttribute('data-ag-ui-right-panel-menu'),
             };
         };
         const unrelated = document.querySelector('#test-unrelated-menu');
@@ -3518,6 +3535,8 @@ try {
             ovBg: ovCs.backgroundColor,
             ovBlur: ovCs.backdropFilter,
             ovBorder: ovCs.borderTopColor,
+            sideBg: sideCs.backgroundColor,
+            sideBlur: sideCs.backdropFilter,
             main: readMenu('#test-more-menu'),
             nested: readMenu('#test-more-nested-sub'),
             nestedL3: readMenu('#test-more-nested-l3'),
@@ -3525,7 +3544,10 @@ try {
             ctrlL3: readMenu('#test-more-ctrl-l3'),
             app: readMenu('#test-app-menu'),
             appZoom: readMenu('#test-app-zoom-sub'),
+            rightMore: readMenu('#test-right-more-menu'),
+            rightMoreSub: readMenu('#test-right-more-ext-sub'),
             uAttr: unrelated.getAttribute('data-ag-ui-overview-surface'),
+            uRightAttr: unrelated.getAttribute('data-ag-ui-right-panel-menu'),
             uBg: uCs.backgroundColor,
             uShadow: uCs.boxShadow,
         };
@@ -3545,6 +3567,18 @@ try {
         assert.equal(item.beforeBlur, moreMenuChecks.ovBlur, `${label} ::before backdrop-filter must match Overview panel`);
         assert.equal(item.border, moreMenuChecks.ovBorder, `${label} border color must match Overview panel`);
         assert.equal(item.shadow, 'none', `${label} must share Overview flat box-shadow: none`);
+    }
+    for (const [label, item] of [
+        ['Right-panel more-actions menu', moreMenuChecks.rightMore],
+        ['Right-panel more-actions submenu', moreMenuChecks.rightMoreSub],
+    ]) {
+        assert.equal(item.ovAttr, null, `${label} must not be tagged as Overview surface`);
+        assert.equal(item.rpAttr, 'true', `${label} must be tagged as right-panel menu`);
+        assert.equal(item.bg, 'rgba(0, 0, 0, 0)', `${label} host must stay transparent so ::before paints surface`);
+        assert.equal(item.blur, 'none', `${label} host must not set backdrop-filter directly`);
+        assert.equal(item.beforeBg, moreMenuChecks.sideBg, `${label} ::before background must match right side panel`);
+        assert.equal(item.beforeBlur, moreMenuChecks.sideBlur, `${label} ::before backdrop-filter must match right side panel`);
+        assert.equal(item.shadow, 'none', `${label} must clear native box-shadow`);
     }
     const instantOverlayChecks = await evaluate(`(() => {
         const ov = document.querySelector('[data-testid="overview-panel-host-overlay"]');
@@ -3572,6 +3606,7 @@ try {
     assert.equal(instantOverlayChecks.menuOp, '1', 'Overview menu must ignore data-starting-style opacity:0');
     assert.equal(instantOverlayChecks.menuTr, 'none', 'Overview menu must ignore data-starting-style transform');
     assert.equal(moreMenuChecks.uAttr, null, 'Unrelated menu must not be tagged as Overview surface');
+    assert.equal(moreMenuChecks.uRightAttr, null, 'Unrelated menu must not be tagged as right-panel menu');
     assert.equal(moreMenuChecks.uBg, 'rgb(18, 19, 22)', 'Unrelated menu must keep native background');
     assert.notEqual(moreMenuChecks.uShadow, 'none', 'Unrelated menu must keep native box-shadow');
 
@@ -3662,6 +3697,7 @@ try {
     await evaluate(`(() => {
         document.querySelector('#test-titlebar-more-trigger')?.remove();
         document.querySelector('#test-app-logo-trigger')?.remove();
+        document.querySelector('#test-right-more-trigger')?.remove();
         document.querySelector('#test-base-ui-portal')?.remove();
         document.querySelector('#test-ext-sub-portal')?.remove();
         document.querySelector('#test-unrelated-menu-portal')?.remove();

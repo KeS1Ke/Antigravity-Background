@@ -3,7 +3,7 @@
 export function installWallpaper(payload = {}) {
     // v18 checks this protocol version before honoring another owner's lease.
     const version = 18;
-    const revision = 45;
+    const revision = 46;
 
     // -------------------------------------------------------------------------
     // Section 1: Pure helpers (kept inside installWallpaper so toString() CDP
@@ -1034,6 +1034,7 @@ export function installWallpaper(payload = {}) {
         };
 
         const overviewMenuNodes = new Set();
+        const rightPanelMenuNodes = new Set();
         const conversationPopupNodes = new Set();
         const conversationPopupHosts = new Set();
         const observedPortalRoots = new Set();
@@ -1256,79 +1257,92 @@ export function installWallpaper(payload = {}) {
         };
         const explicitConvPopupSelector = '[data-testid="conversation-navigator-card"],[data-testid="conversation-navigator-group-card"],[data-testid="sidebar-agent-hover-card"],[data-testid="conversation-hover-card-machine"],[data-testid="conversation-hover-card-kind"]';
         const isInsideSidebarRow = el => Boolean(el && el.closest('.agy-sidebar-row,[data-sidebar-row-id]') && el.closest(sidebarScope));
+        const collectLinkedMenus = (allMenus, triggers, seedMenus = null) => {
+            const matched = new Set(seedMenus || []);
+            if (allMenus.length === 0) return matched;
+            const triggerIds = new Set();
+            const controlledIds = new Set();
+            for (const trigger of triggers) {
+                if (trigger.id) triggerIds.add(trigger.id);
+                const controls = trigger.getAttribute('aria-controls');
+                if (controls) {
+                    for (const token of controls.trim().split(/\s+/)) {
+                        if (token) controlledIds.add(token);
+                    }
+                }
+            }
+            if (triggerIds.size === 0 && controlledIds.size === 0 && matched.size === 0) return matched;
+            for (const menu of allMenus) {
+                if (!(menu instanceof HTMLElement)) continue;
+                const labelledBy = menu.getAttribute('aria-labelledby');
+                if ((labelledBy && triggerIds.has(labelledBy)) || (menu.id && controlledIds.has(menu.id))) {
+                    matched.add(menu);
+                }
+            }
+            let grew = matched.size > 0;
+            const subControlledIds = new Set();
+            const scannedControls = new Set();
+            while (grew) {
+                grew = false;
+                for (const parentMenu of matched) {
+                    if (scannedControls.has(parentMenu)) continue;
+                    scannedControls.add(parentMenu);
+                    for (const ctrl of parentMenu.querySelectorAll('[aria-controls]')) {
+                        const raw = ctrl.getAttribute('aria-controls');
+                        if (!raw) continue;
+                        for (const token of raw.trim().split(/\s+/)) {
+                            if (token) subControlledIds.add(token);
+                        }
+                    }
+                }
+                for (const menu of allMenus) {
+                    if (!(menu instanceof HTMLElement) || matched.has(menu)) continue;
+                    let linked = Boolean(menu.id && subControlledIds.has(menu.id));
+                    if (!linked) {
+                        for (const parentMenu of matched) {
+                            if (parentMenu.contains(menu)) { linked = true; break; }
+                        }
+                    }
+                    if (!linked) {
+                        const labelledBy = menu.getAttribute('aria-labelledby');
+                        if (labelledBy) {
+                            const labelEl = document.getElementById(labelledBy);
+                            if (labelEl) {
+                                for (const parentMenu of matched) {
+                                    if (parentMenu.contains(labelEl)) { linked = true; break; }
+                                }
+                            }
+                        }
+                    }
+                    if (linked) {
+                        matched.add(menu);
+                        grew = true;
+                    }
+                }
+            }
+            return matched;
+        };
         const syncOverviewMenus = () => {
             if (disposed || !document.body) return;
-            const nextMenus = new Set();
+            const overviewSeeds = [];
             const directAppMenus = document.querySelectorAll('[data-testid="app-logo-menu"], [data-testid="app-logo-menu-file-submenu"], [data-testid="app-logo-menu-zoom-submenu"]');
             for (const menu of directAppMenus) {
-                if (menu instanceof HTMLElement) nextMenus.add(menu);
+                if (menu instanceof HTMLElement) overviewSeeds.push(menu);
             }
             const allMenus = document.querySelectorAll('[role="menu"]');
-            if (allMenus.length > 0) {
-                const triggers = document.querySelectorAll('[data-testid="titlebar-more-actions"], [data-testid="app-logo-menu-trigger"]');
-                const triggerIds = new Set();
-                const controlledIds = new Set();
-                for (const trigger of triggers) {
-                    if (trigger.id) triggerIds.add(trigger.id);
-                    const controls = trigger.getAttribute('aria-controls');
-                    if (controls) {
-                        for (const token of controls.trim().split(/\s+/)) {
-                            if (token) controlledIds.add(token);
-                        }
-                    }
-                }
-                if (triggerIds.size > 0 || controlledIds.size > 0 || nextMenus.size > 0) {
-                    for (const menu of allMenus) {
-                        if (!(menu instanceof HTMLElement)) continue;
-                        const labelledBy = menu.getAttribute('aria-labelledby');
-                        if ((labelledBy && triggerIds.has(labelledBy)) || (menu.id && controlledIds.has(menu.id))) {
-                            nextMenus.add(menu);
-                        }
-                    }
-                    let grew = nextMenus.size > 0;
-                    const subControlledIds = new Set();
-                    const scannedControls = new Set();
-                    while (grew) {
-                        grew = false;
-                        for (const parentMenu of nextMenus) {
-                            if (scannedControls.has(parentMenu)) continue;
-                            scannedControls.add(parentMenu);
-                            for (const ctrl of parentMenu.querySelectorAll('[aria-controls]')) {
-                                const raw = ctrl.getAttribute('aria-controls');
-                                if (!raw) continue;
-                                for (const token of raw.trim().split(/\s+/)) {
-                                    if (token) subControlledIds.add(token);
-                                }
-                            }
-                        }
-                        for (const menu of allMenus) {
-                            if (!(menu instanceof HTMLElement) || nextMenus.has(menu)) continue;
-                            let linked = Boolean(menu.id && subControlledIds.has(menu.id));
-                            if (!linked) {
-                                for (const parentMenu of nextMenus) {
-                                    if (parentMenu.contains(menu)) { linked = true; break; }
-                                }
-                            }
-                            if (!linked) {
-                                const labelledBy = menu.getAttribute('aria-labelledby');
-                                if (labelledBy) {
-                                    const labelEl = document.getElementById(labelledBy);
-                                    if (labelEl) {
-                                        for (const parentMenu of nextMenus) {
-                                            if (parentMenu.contains(labelEl)) { linked = true; break; }
-                                        }
-                                    }
-                                }
-                            }
-                            if (linked) {
-                                nextMenus.add(menu);
-                                grew = true;
-                            }
-                        }
-                    }
-                }
-            }
+            const nextMenus = collectLinkedMenus(
+                allMenus,
+                allMenus.length > 0 ? document.querySelectorAll('[data-testid="titlebar-more-actions"], [data-testid="app-logo-menu-trigger"]') : [],
+                overviewSeeds
+            );
             syncAttrSet(overviewMenuNodes, nextMenus, 'data-ag-ui-overview-surface');
+
+            const nextRightPanelMenus = collectLinkedMenus(
+                allMenus,
+                allMenus.length > 0 ? document.querySelectorAll('.agy-sheet [data-side-panel-body] [data-testid="more-actions-overflow"]') : []
+            );
+            for (const menu of nextMenus) nextRightPanelMenus.delete(menu);
+            syncAttrSet(rightPanelMenuNodes, nextRightPanelMenus, 'data-ag-ui-right-panel-menu');
 
             // Track sidebar conversation hover cards & conversation navigator preview cards under the unified conversation window surface.
             const nextPopups = new Set();
@@ -1707,11 +1721,16 @@ export function installWallpaper(payload = {}) {
                         activeSidebarRow + ' .agy-row-actions:not(:empty) { position:relative !important;inset:auto !important;padding-left:0 !important;height:16px !important;margin-right:-4px !important; }' +
                         activeSidebarRow + ' .agy-row-actions:not(:empty) ~ .agy-row-status { display:none !important; }' +
                         leftShell + ' {' + flatBg(leftSidebar.innerBg, leftSidebar.effectiveBlur) + 'box-shadow:none !important; }';
+                    const noOverlayLag = 'transition:none !important;animation:none !important;';
+                    const rightPanelMenuSel = '[data-ag-ui-right-panel-menu="true"]';
                     const rightPanelRules =
                         rightPane + ' .browser-hole-ancestor { background:transparent !important; }' +
                         // Only the body and strip foreground items rise above the wallpaper; strip container stays below to share main wallpaper treatment.
                         rightBody + ' { position:relative;z-index:1001;' + flatBg(sidebar.innerBg, sidebar.effectiveBlur) + 'box-shadow:none !important; }' +
-                        rightBody + ' :is([data-testid="subagent-tab-sidebar"],[data-testid="terminals-and-tasks-sidebar"]) { background:transparent !important; }';
+                        rightBody + ' :is([data-testid="subagent-tab-sidebar"],[data-testid="terminals-and-tasks-sidebar"],[data-testid="tab-file-tree-sidebar"]) { background:transparent !important; }' +
+                        rightPanelMenuSel + ' { position:relative !important;z-index:0 !important;' + noOverlayLag + 'background:transparent !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;box-shadow:none !important; }' +
+                        rightPanelMenuSel + '[data-starting-style] { opacity:1 !important;transform:none !important; }' +
+                        rightPanelMenuSel + '::before { content:"" !important;position:absolute !important;inset:0 !important;z-index:-1 !important;pointer-events:none !important;border-radius:inherit !important;' + noOverlayLag + flatBg(sidebar.innerBg, sidebar.effectiveBlur) + ' }';
                     const composerRules = composer.layered
                         ? anyComposer + ' { position:relative !important;z-index:0 !important;padding:4px !important;border-radius:calc(var(--nux-composer-radius,20px) + 4px) !important;' + flatBg('transparent', composer.effectiveBlur) + outerFrameShadow(composer.outerBorder) + ' }' +
                           anyComposer + '::before {' + hollowRing(composer.outerBg, '4px', -1) + ' }' +
@@ -1722,7 +1741,6 @@ export function installWallpaper(payload = {}) {
                           topComposer + ' .surface-composer-card { background:transparent !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;box-shadow:none !important; }' +
                           baseComposer + ' { background:transparent !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important;box-shadow:inset 0 0 0 1px ' + composer.outerBorder + ' !important; }' +
                           baseComposer + ' .surface-composer-card {' + flatBg(composer.innerBg, composer.effectiveBlur) + 'box-shadow:none !important; }';
-                    const noOverlayLag = 'transition:none !important;animation:none !important;';
                     const bubbleRules = bubble.layered
                         ? '.agy-user-bubble-frame { position:relative !important;z-index:0 !important;padding:3px !important;border-radius:calc(var(--nux-composer-radius,20px) + 3px) !important;' + flatBg('transparent', bubble.effectiveBlur) + outerFrameShadow(bubble.outerBorder) + ' }' +
                           '.agy-user-bubble-frame::before {' + hollowRing(bubble.outerBg, '3px', -1) + ' }' +
@@ -1905,6 +1923,7 @@ export function installWallpaper(payload = {}) {
                 portalObserver.disconnect();
                 observedPortalRoots.clear();
                 clearAttrSet(overviewMenuNodes, 'data-ag-ui-overview-surface');
+                clearAttrSet(rightPanelMenuNodes, 'data-ag-ui-right-panel-menu');
                 clearAttrSet(conversationPopupNodes, 'data-ag-ui-conversation-popup');
                 clearAttrSet(conversationPopupHosts, 'data-ag-ui-conversation-popup-host');
                 hoverCandidate = null;
@@ -2016,7 +2035,7 @@ export const buildBrandingCss = exportedHelpers.buildBrandingCss;
 // installPluginPanelSurface.toString() can be evaluated directly inside OOPIFs.
 export function installPluginPanelSurface(payload = {}) {
     const version = 18;
-    const revision = 45;
+    const revision = 46;
 
     const shouldIgnoreLease = (active, incoming) => {
         if (!active) return false;
