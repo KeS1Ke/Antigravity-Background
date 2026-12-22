@@ -10,7 +10,7 @@
 [![Platform](https://img.shields.io/badge/platform-Windows-0078d4?style=flat-square)](#installation--entry-points)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2022-3c873a?style=flat-square)](#installation--entry-points)
 [![Runtime](https://img.shields.io/badge/runtime-Sidecar%20%2B%20CDP-7b61ff?style=flat-square)](docs/adr/0001-live-preview.md)
-[![License](https://img.shields.io/badge/license-MIT--NC-2ea44f?style=flat-square)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-red?style=flat-square)](LICENSE)
 
 [简体中文](README.md) · **English**
 
@@ -207,7 +207,7 @@ antigravity-UI/
 ├── Antigravity-UI.cmd              # Windows interactive install / uninstall / status launcher
 ├── manage.cjs                      # CLI installation manager & legacy patch migration
 ├── plugin.json                     # Antigravity plugin manifest
-├── LICENSE                         # MIT-NC License
+├── LICENSE                         # MITNC-1.0 License
 ├── README.md                       # Chinese documentation (简体中文)
 ├── README.en.md                    # English documentation
 ├── AGENTS.md                       # Maintainer & agent routing guide
@@ -252,4 +252,4 @@ antigravity-UI/
 
 ## License
 
-Released under [MIT-NC](LICENSE) (strict). Commercial use, including internal business use by for-profit organizations, requires prior written permission.
+Released under [MITNC-1.0](LICENSE) (MIT + NO CLAUDE License — MIT-style permissive terms for everyone except Anthropic, PBC).

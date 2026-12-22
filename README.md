@@ -10,7 +10,7 @@
 [![Platform](https://img.shields.io/badge/platform-Windows-0078d4?style=flat-square)](#安装与入口)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2022-3c873a?style=flat-square)](#安装与入口)
 [![Runtime](https://img.shields.io/badge/runtime-Sidecar%20%2B%20CDP-7b61ff?style=flat-square)](docs/adr/0001-live-preview.md)
-[![License](https://img.shields.io/badge/license-MIT--NC-2ea44f?style=flat-square)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-red?style=flat-square)](LICENSE)
 
 **简体中文** · [English](README.en.md)
 
@@ -211,7 +211,7 @@ antigravity-UI/
 ├── Antigravity-UI.cmd              # Windows 交互式安装 / 卸载 / 状态入口
 ├── manage.cjs                      # CLI 安装管理与旧版补丁迁移
 ├── plugin.json                     # Antigravity 插件清单
-├── LICENSE                         # MIT-NC 非商业许可
+├── LICENSE                         # MITNC-1.0 许可
 ├── README.md                       # 简体中文说明
 ├── README.en.md                    # English documentation
 ├── AGENTS.md                       # 维护者与 Agent 路由指南
@@ -256,4 +256,4 @@ antigravity-UI/
 
 ## 许可
 
-本项目采用 [MIT-NC](LICENSE) 严格版。商用须事先取得书面许可，包括营利性组织的内部业务使用。
+本项目采用 [MITNC-1.0](LICENSE)（MIT + NO CLAUDE License，除 Anthropic, PBC 外按 MIT 宽松条款授权）。
