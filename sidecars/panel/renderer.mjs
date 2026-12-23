@@ -3,7 +3,7 @@
 export function installWallpaper(payload = {}) {
     // v18 checks this protocol version before honoring another owner's lease.
     const version = 18;
-    const revision = 46;
+    const revision = 47;
 
     // -------------------------------------------------------------------------
     // Section 1: Pure helpers (kept inside installWallpaper so toString() CDP
@@ -1409,6 +1409,55 @@ export function installWallpaper(payload = {}) {
             }
         };
 
+        let slotSignalTimer = 0;
+        const observedSlotHosts = new Set();
+        const emitPluginSlotSignal = () => {
+            if (disposed || slotSignalTimer || typeof window.__agUiHostSignal !== 'function') return;
+            slotSignalTimer = setTimeout(() => {
+                slotSignalTimer = 0;
+                if (!disposed && typeof window.__agUiHostSignal === 'function') {
+                    try { window.__agUiHostSignal('slot'); } catch {}
+                }
+            }, 16);
+        };
+        const pluginSlotObserver = new MutationObserver(records => {
+            for (const rec of records) {
+                if (rec.type === 'attributes') {
+                    emitPluginSlotSignal();
+                    return;
+                }
+                for (const node of rec.addedNodes) {
+                    if (node.nodeType === 1 && (node.tagName === 'IFRAME' || node.hasAttribute('data-sidecar-id') || node.getAttribute('data-testid')?.includes('slot') || node.querySelector?.('iframe'))) {
+                        emitPluginSlotSignal();
+                        return;
+                    }
+                }
+                for (const node of rec.removedNodes) {
+                    if (node.nodeType === 1 && (node.tagName === 'IFRAME' || node.hasAttribute('data-sidecar-id') || node.getAttribute('data-testid')?.includes('slot') || node.querySelector?.('iframe'))) {
+                        emitPluginSlotSignal();
+                        return;
+                    }
+                }
+            }
+        });
+        const observePluginSlotHosts = () => {
+            if (disposed || !document.body) return;
+            for (const prev of observedSlotHosts) {
+                if (!prev.isConnected) observedSlotHosts.delete(prev);
+            }
+            for (const host of document.querySelectorAll('.agy-sheet > .pointer-events-none.overflow-clip, [data-side-panel-body]')) {
+                if (!observedSlotHosts.has(host)) {
+                    pluginSlotObserver.observe(host, {
+                        childList: true,
+                        subtree: true,
+                        attributes: true,
+                        attributeFilter: ['data-visible', 'src'],
+                    });
+                    observedSlotHosts.add(host);
+                }
+            }
+        };
+
         const isFloatingTrackNode = node => node?.nodeType === 1 && node.hasAttribute('data-overlay-scrollbar-track');
         const trackStyleObserver = new MutationObserver(scheduleFloatingSync);
         const trackObserver = new MutationObserver(records => {
@@ -1433,6 +1482,7 @@ export function installWallpaper(payload = {}) {
                 if (addedExternal) {
                     shadowHostsDirty = true;
                     observePortalRoots();
+                    observePluginSlotHosts();
                 }
                 syncOverviewMenus();
                 if (hasBrowserHole()) scheduleBrowserSync();
@@ -1922,6 +1972,12 @@ export function installWallpaper(payload = {}) {
                 observedLayoutTargets.clear();
                 portalObserver.disconnect();
                 observedPortalRoots.clear();
+                pluginSlotObserver.disconnect();
+                observedSlotHosts.clear();
+                if (slotSignalTimer) {
+                    clearTimeout(slotSignalTimer);
+                    slotSignalTimer = 0;
+                }
                 clearAttrSet(overviewMenuNodes, 'data-ag-ui-overview-surface');
                 clearAttrSet(rightPanelMenuNodes, 'data-ag-ui-right-panel-menu');
                 clearAttrSet(conversationPopupNodes, 'data-ag-ui-conversation-popup');
@@ -1981,6 +2037,7 @@ export function installWallpaper(payload = {}) {
             observer.observe(document.body, { attributes: true, attributeFilter: ['class', 'data-theme', 'data-agy-theme', 'data-has-browser-hole'] });
             trackObserver.observe(document.body, { childList: true });
             observePortalRoots();
+            observePluginSlotHosts();
             syncOverviewMenus();
             scheduleSidebarStickySync();
             if (refreshFloatingTrackFlag()) scheduleFloatingSync();
@@ -2035,7 +2092,7 @@ export const buildBrandingCss = exportedHelpers.buildBrandingCss;
 // installPluginPanelSurface.toString() can be evaluated directly inside OOPIFs.
 export function installPluginPanelSurface(payload = {}) {
     const version = 18;
-    const revision = 46;
+    const revision = 47;
 
     const shouldIgnoreLease = (active, incoming) => {
         if (!active) return false;
@@ -2137,9 +2194,24 @@ export function installPluginPanelSurface(payload = {}) {
                 alpha: safeAlpha,
                 blur: safeBlur,
                 cardAlpha: Math.round(58 + safeAlpha * 0.42),
-                stickyAlpha: Math.round(12 + safeAlpha * 0.28),
-                stickyBlur: Math.max(8, safeBlur),
+                stickyAlpha: 0,
+                stickyBlur: 0,
             };
+        };
+
+        const computePluginStickyClip = (itemRect, bounds) => {
+            if (!itemRect || !bounds) return '';
+            const height = Number(itemRect.height);
+            if (!Number.isFinite(height) || height <= 0) return '';
+            const rawTop = Number.isFinite(bounds.top) ? bounds.top - itemRect.top : 0;
+            const rawBottom = Number.isFinite(bounds.bottom) ? itemRect.bottom - bounds.bottom : 0;
+            const topCut = rawTop > 0.5 ? Math.ceil(rawTop) : 0;
+            const bottomCut = rawBottom > 0.5 ? Math.ceil(rawBottom) : 0;
+            if (topCut === 0 && bottomCut === 0) return '';
+            if (topCut + bottomCut >= height) return 'inset(100% 0px 0px)';
+            const topInset = topCut > 0 ? `${topCut}px` : '-20px';
+            const bottomInset = bottomCut > 0 ? `${bottomCut}px` : '-24px';
+            return `inset(${topInset} -20px ${bottomInset})`;
         };
 
         const hasLargeSpreadShadow = boxShadow => {
@@ -2152,7 +2224,7 @@ export function installPluginPanelSurface(payload = {}) {
             return false;
         };
 
-        return { parseRgba, colorDist, saturation, luminance, formatRgb, computePluginSurfaceMetrics, hasLargeSpreadShadow };
+        return { parseRgba, colorDist, saturation, luminance, formatRgb, computePluginSurfaceMetrics, computePluginStickyClip, hasLargeSpreadShadow };
     };
 
     if (typeof window === 'undefined' && payload?.__inspectHelpers === true) {
@@ -2184,6 +2256,9 @@ export function installPluginPanelSurface(payload = {}) {
             await existing.dispose?.();
         }
         if (window[key]) return { value: 'IGNORED', colorScheme: null };
+        if (typeof window.__agUiEarlyGuard === 'function') {
+            try { window.__agUiEarlyGuard(); } catch {}
+        }
         let lease;
         let disposed = false;
         const placeholder = {
@@ -2227,6 +2302,7 @@ export function installPluginPanelSurface(payload = {}) {
             luminance,
             formatRgb,
             computePluginSurfaceMetrics,
+            computePluginStickyClip,
             hasLargeSpreadShadow,
         } = createColorHelpers();
 
@@ -2256,6 +2332,7 @@ export function installPluginPanelSurface(payload = {}) {
         let lease;
         let rescanRaf = 0;
         let incrementalRaf = 0;
+        let stickySyncRaf = 0;
         let bodyObserved = false;
         let lastMetricsSig = '';
         const isPanelVisible = () => window.innerWidth > 0 && window.innerHeight > 0;
@@ -2269,6 +2346,238 @@ export function installPluginPanelSurface(payload = {}) {
         let currentBlur = rawBlur;
         let currentHostScheme = hostColorScheme === 'light' ? 'light' : 'dark';
         const pendingNodes = new Set();
+        const stickyElements = new Set();
+        const fixedElements = new Set();
+        const appliedStickyClip = new WeakMap();
+        const clippedStickyNodes = new Set();
+
+        const setStickyClip = (el, nextClip) => {
+            const prev = appliedStickyClip.get(el) || '';
+            if (prev === nextClip && Boolean(el.style.clipPath) === Boolean(nextClip)) return;
+            if (nextClip) {
+                appliedStickyClip.set(el, nextClip);
+                clippedStickyNodes.add(el);
+                el.style.clipPath = nextClip;
+            } else {
+                appliedStickyClip.delete(el);
+                clippedStickyNodes.delete(el);
+                el.style.removeProperty('clip-path');
+            }
+        };
+
+        const clearStickyClips = () => {
+            for (const node of [...clippedStickyNodes]) {
+                appliedStickyClip.delete(node);
+                clippedStickyNodes.delete(node);
+                node.style.removeProperty('clip-path');
+            }
+        };
+
+        const findStickyScrollContainer = el => {
+            for (let cur = el.parentElement; cur && cur !== document.body && cur !== document.documentElement; cur = cur.parentElement) {
+                const cs = getComputedStyle(cur);
+                if (cs.overflowY === 'auto' || cs.overflowY === 'scroll' || cs.overflowY === 'overlay') {
+                    return cur;
+                }
+            }
+            return null;
+        };
+
+        const syncStickyOcclusion = () => {
+            if (disposed || !document.body) return;
+            for (const node of [...stickyElements]) {
+                if (!node.isConnected) stickyElements.delete(node);
+            }
+            for (const node of [...fixedElements]) {
+                if (!node.isConnected) fixedElements.delete(node);
+            }
+            for (const node of [...clippedStickyNodes]) {
+                if (!node.isConnected) {
+                    clippedStickyNodes.delete(node);
+                    appliedStickyClip.delete(node);
+                }
+            }
+            if (!isPanelVisible() || stickyElements.size === 0) {
+                if (clippedStickyNodes.size > 0) clearStickyClips();
+                return;
+            }
+
+            // Phase 1: read-only layout measurement & occlusion calculation
+            const activeByScroller = new Map();
+            const scrollerBounds = new Map();
+            const getScrollerBounds = scroller => {
+                if (scrollerBounds.has(scroller)) return scrollerBounds.get(scroller);
+                let bounds;
+                if (!scroller) {
+                    bounds = { top: 0, bottom: window.innerHeight };
+                } else {
+                    const sr = scroller.getBoundingClientRect();
+                    const sy = scroller.offsetHeight > 0 ? sr.height / scroller.offsetHeight : 1;
+                    const top = sr.top + scroller.clientTop * sy;
+                    bounds = { top, bottom: top + scroller.clientHeight * sy };
+                }
+                scrollerBounds.set(scroller, bounds);
+                return bounds;
+            };
+
+            const activeStickySet = new Set();
+            const stickiesByParent = new Map();
+            const protectedAncestors = new Set();
+            const fixedSet = new Set();
+
+            for (const el of stickyElements) {
+                const r = el.getBoundingClientRect();
+                if (r.width <= 0 || r.height <= 0) continue;
+                const cs = getComputedStyle(el);
+                if (cs.position !== 'sticky' || cs.visibility === 'hidden') continue;
+                const scroller = findStickyScrollContainer(el);
+                const box = getScrollerBounds(scroller);
+                const topPx = cs.top !== 'auto' ? Number.parseFloat(cs.top) : Number.NaN;
+                const bottomPx = cs.bottom !== 'auto' ? Number.parseFloat(cs.bottom) : Number.NaN;
+                let edge = '';
+                if (Number.isFinite(topPx) && Math.abs(r.top - (box.top + topPx)) <= 3) {
+                    edge = 'top';
+                } else if (Number.isFinite(bottomPx) && Math.abs((box.bottom - r.bottom) - bottomPx) <= 3) {
+                    edge = 'bottom';
+                }
+                if (!edge) continue;
+                const entry = { el, rect: r, edge, box };
+                activeStickySet.add(el);
+                let group = activeByScroller.get(scroller);
+                if (!group) {
+                    group = [];
+                    activeByScroller.set(scroller, group);
+                }
+                group.push(entry);
+                const parent = el.parentElement;
+                if (parent) {
+                    let list = stickiesByParent.get(parent);
+                    if (!list) {
+                        list = [];
+                        stickiesByParent.set(parent, list);
+                    }
+                    list.push(entry);
+                }
+                const stopRoot = scroller || document.body;
+                for (let p = el.parentElement; p && p !== stopRoot.parentElement; p = p.parentElement) {
+                    protectedAncestors.add(p);
+                    if (p === stopRoot) break;
+                }
+            }
+
+            if (activeByScroller.size === 0) {
+                if (clippedStickyNodes.size > 0) clearStickyClips();
+                return;
+            }
+
+            for (const f of fixedElements) {
+                fixedSet.add(f);
+                for (let p = f.parentElement; p && p !== document.documentElement; p = p.parentElement) {
+                    protectedAncestors.add(p);
+                    if (p === document.body) break;
+                }
+            }
+
+            // Determine which top-sticky bars form a contiguous band anchored to the scrollport top
+            // so stacked headers (e.g. header top:0 + toolbar top:77px) clip cleanly from top edge.
+            for (const group of activeByScroller.values()) {
+                const tops = group.filter(s => s.edge === 'top').sort((a, b) => a.rect.top - b.rect.top);
+                let chainedBottom = tops.length > 0 ? tops[0].box.top : -Infinity;
+                for (const s of tops) {
+                    if (s.rect.top <= chainedBottom + 3) {
+                        s.chainedToTop = true;
+                        chainedBottom = Math.max(chainedBottom, s.rect.bottom);
+                    } else {
+                        s.chainedToTop = false;
+                    }
+                }
+                const bottoms = group.filter(s => s.edge === 'bottom').sort((a, b) => b.rect.bottom - a.rect.bottom);
+                let chainedTop = bottoms.length > 0 ? bottoms[0].box.bottom : Infinity;
+                for (const s of bottoms) {
+                    if (s.rect.bottom >= chainedTop - 3) {
+                        s.chainedToBottom = true;
+                        chainedTop = Math.min(chainedTop, s.rect.top);
+                    } else {
+                        s.chainedToBottom = false;
+                    }
+                }
+            }
+
+            const writes = [];
+            const seenTargets = new Set();
+
+            const visit = (container, inheritedStickies, scroller) => {
+                const ownStickies = stickiesByParent.get(container);
+                const activeStickies = ownStickies ? [...inheritedStickies, ...ownStickies] : inheritedStickies;
+                for (let i = 0; i < container.children.length; i++) {
+                    const child = container.children[i];
+                    if (child.nodeType !== 1 || SKIP_SUBTREE_TAGS.has(child.tagName)) continue;
+                    if (activeStickySet.has(child) || fixedSet.has(child)) continue;
+                    if (activeByScroller.has(child)) continue;
+                    if (protectedAncestors.has(child)) {
+                        if (appliedStickyClip.has(child)) {
+                            seenTargets.add(child);
+                            writes.push({ el: child, nextClip: '' });
+                        }
+                        visit(child, activeStickies, scroller);
+                        continue;
+                    }
+                    if (activeStickies.length === 0) {
+                        if (appliedStickyClip.has(child)) {
+                            seenTargets.add(child);
+                            writes.push({ el: child, nextClip: '' });
+                        }
+                        continue;
+                    }
+                    if (!appliedStickyClip.has(child) && child.style.clipPath) continue;
+                    const cr = child.getBoundingClientRect();
+                    seenTargets.add(child);
+                    if (cr.width <= 0 || cr.height <= 0) {
+                        if (appliedStickyClip.has(child)) writes.push({ el: child, nextClip: '' });
+                        continue;
+                    }
+                    let topLimit = -Infinity;
+                    let bottomLimit = Infinity;
+                    for (const s of activeStickies) {
+                        if (s.rect.right <= cr.left + 1 || s.rect.left >= cr.right - 1) continue;
+                        if (s.edge === 'top') {
+                            if (s.chainedToTop || cr.bottom > s.rect.top + 0.5) {
+                                topLimit = Math.max(topLimit, s.rect.bottom);
+                            }
+                        } else if (s.edge === 'bottom') {
+                            if (s.chainedToBottom || cr.top < s.rect.bottom - 0.5) {
+                                bottomLimit = Math.min(bottomLimit, s.rect.top);
+                            }
+                        }
+                    }
+                    const nextClip = computePluginStickyClip(cr, { top: topLimit, bottom: bottomLimit });
+                    if ((appliedStickyClip.get(child) || '') !== nextClip || Boolean(child.style.clipPath) !== Boolean(nextClip)) {
+                        writes.push({ el: child, nextClip });
+                    }
+                }
+            };
+
+            for (const scroller of activeByScroller.keys()) {
+                const root = scroller || document.body;
+                if (!root || !root.isConnected) continue;
+                visit(root, [], scroller);
+            }
+
+            for (const prev of clippedStickyNodes) {
+                if (!seenTargets.has(prev)) writes.push({ el: prev, nextClip: '' });
+            }
+
+            // Phase 2: write-only style updates
+            for (const { el, nextClip } of writes) setStickyClip(el, nextClip);
+        };
+
+        const scheduleStickySync = () => {
+            if (disposed || stickySyncRaf || stickyElements.size === 0) return;
+            stickySyncRaf = requestAnimationFrame(() => {
+                stickySyncRaf = 0;
+                if (!disposed) syncStickyOcclusion();
+            });
+        };
 
         const refreshLease = () => {
             if (disposed) return;
@@ -2389,7 +2698,9 @@ export function installPluginPanelSurface(payload = {}) {
                 if (isStaticSkippedSubtree(node)) continue;
                 if (node.childElementCount === 0 && SKIP_TAGS.has(node.tagName)) continue;
                 const cs = getComputedStyle(node);
+                if (cs.position === 'fixed') fixedElements.add(node);
                 if (isFixedOverlay(node, cs)) continue;
+                if (cs.position === 'sticky') stickyElements.add(node);
                 budget.left--;
                 const write = collectElementWrite(node, cs);
                 if (write) writes.push(write);
@@ -2409,13 +2720,11 @@ export function installPluginPanelSurface(payload = {}) {
                 `--ag-ui-sidebar-alpha:${metrics.alpha}%;` +
                 `--ag-ui-sidebar-blur:${metrics.blur}px;` +
                 `--ag-ui-card-alpha:${metrics.cardAlpha}%;` +
-                `--ag-ui-sticky-alpha:${metrics.stickyAlpha}%;` +
-                `--ag-ui-sticky-blur:${metrics.stickyBlur}px;` +
                 (forceRootScheme ? `color-scheme:${effectiveColorScheme};` : '') +
                 `}` +
                 `html[data-ag-ui-panel-active="true"],html[data-ag-ui-panel-active="true"] > body { background-color:transparent !important;background-image:none !important; }` +
                 `html[data-ag-ui-panel-active="true"] [data-ag-ui-surface="canvas"][data-ag-ui-surface="canvas"] { background-color:transparent !important; }` +
-                `html[data-ag-ui-panel-active="true"] [data-ag-ui-surface="sticky"][data-ag-ui-surface="sticky"] { background-color:color-mix(in srgb,var(--ag-ui-orig-bg) var(--ag-ui-sticky-alpha),transparent) !important;backdrop-filter:blur(var(--ag-ui-sticky-blur)) !important;-webkit-backdrop-filter:blur(var(--ag-ui-sticky-blur)) !important; }` +
+                `html[data-ag-ui-panel-active="true"] [data-ag-ui-surface="sticky"][data-ag-ui-surface="sticky"] { background-color:transparent !important;backdrop-filter:none !important;-webkit-backdrop-filter:none !important; }` +
                 `html[data-ag-ui-panel-active="true"] [data-ag-ui-clear-shadow="true"][data-ag-ui-clear-shadow="true"] { box-shadow:none !important; }` +
                 `html[data-ag-ui-panel-active="true"] [data-ag-ui-surface="card"][data-ag-ui-surface="card"] { background-color:color-mix(in srgb,var(--ag-ui-orig-bg) var(--ag-ui-card-alpha),transparent) !important; }`
             );
@@ -2423,9 +2732,15 @@ export function installPluginPanelSurface(payload = {}) {
 
         const fullRescan = () => {
             if (disposed || !document.documentElement) return;
+            if (typeof window.__agUiEarlyGuard === 'function') {
+                try { window.__agUiEarlyGuard(); } catch {}
+            }
             sheet.disabled = true;
             document.documentElement.removeAttribute('data-ag-ui-panel-active');
             clearMarks(document.body);
+            clearStickyClips();
+            stickyElements.clear();
+            fixedElements.clear();
 
             canvasColors = [];
             primaryCanvas = null;
@@ -2499,6 +2814,7 @@ export function installPluginPanelSurface(payload = {}) {
             lastMetricsSig = '';
             renderStylesheet();
             sheet.disabled = false;
+            if (stickyElements.size > 0) syncStickyOcclusion();
             state.colorScheme = effectiveColorScheme;
             state.diagnostics.scans++;
             lastRootThemeSig = computeRootThemeSig();
@@ -2550,6 +2866,7 @@ export function installPluginPanelSurface(payload = {}) {
                 walkSubtree(root, budget, writes, visited);
             }
             applySurfaceWrites(writes);
+            if (stickyElements.size > 0) syncStickyOcclusion();
             state.diagnostics.incrementalFlushes++;
         };
 
@@ -2623,13 +2940,28 @@ export function installPluginPanelSurface(payload = {}) {
             }
             if (pendingNodes.size > 0) scheduleIncremental();
         });
+        const onScroll = () => {
+            if (!disposed && stickyElements.size > 0) syncStickyOcclusion();
+        };
+        const onClick = () => {
+            if (!disposed && stickyElements.size > 0) scheduleStickySync();
+        };
+        const onDocumentReady = () => {
+            if (!disposed) fullRescan();
+        };
+        const onWindowLoad = () => {
+            if (!disposed && (!primaryCanvas || stickyElements.size > 0)) fullRescan();
+        };
         const onResize = () => {
             const visible = isPanelVisible();
             if (visible && (!lastWasVisible || dirtyWhileHidden)) {
                 lastWasVisible = true;
                 dirtyWhileHidden = false;
-                scheduleFullRescan();
-            } else if (!visible) {
+                if (rescanRaf) { cancelAnimationFrame(rescanRaf); rescanRaf = 0; }
+                fullRescan();
+            } else if (visible) {
+                if (stickyElements.size > 0) scheduleStickySync();
+            } else {
                 lastWasVisible = false;
             }
         };
@@ -2678,10 +3010,22 @@ export function installPluginPanelSurface(payload = {}) {
                 clearTimeout(lease);
                 if (rescanRaf) { cancelAnimationFrame(rescanRaf); rescanRaf = 0; }
                 if (incrementalRaf) { cancelAnimationFrame(incrementalRaf); incrementalRaf = 0; }
+                if (stickySyncRaf) { cancelAnimationFrame(stickySyncRaf); stickySyncRaf = 0; }
                 pendingNodes.clear();
                 rootObserver.disconnect();
                 domObserver.disconnect();
+                document.removeEventListener('scroll', onScroll, { capture: true });
+                window.removeEventListener('scroll', onScroll);
+                document.removeEventListener('click', onClick, { capture: true });
+                document.removeEventListener('DOMContentLoaded', onDocumentReady);
+                window.removeEventListener('load', onWindowLoad);
                 window.removeEventListener('resize', onResize);
+                if (typeof window.__agUiEarlyGuard === 'function') {
+                    try { window.__agUiEarlyGuard(); } catch {}
+                }
+                clearStickyClips();
+                stickyElements.clear();
+                fixedElements.clear();
                 document.documentElement?.removeAttribute('data-ag-ui-panel-active');
                 clearMarks(document.body);
                 document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => s !== sheet);
@@ -2695,6 +3039,15 @@ export function installPluginPanelSurface(payload = {}) {
             attributeFilter: ['style', 'class', 'data-theme', 'data-pulse-theme', 'data-color-scheme'],
         });
         observeBody();
+        document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+        window.addEventListener('scroll', onScroll, { passive: true });
+        document.addEventListener('click', onClick, { capture: true, passive: true });
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', onDocumentReady, { once: true });
+        }
+        if (document.readyState !== 'complete') {
+            window.addEventListener('load', onWindowLoad, { once: true });
+        }
         window.addEventListener('resize', onResize, { passive: true });
         window[key] = state;
     }
@@ -2719,3 +3072,4 @@ export function installPluginPanelSurface(payload = {}) {
 
 const exportedPluginHelpers = installPluginPanelSurface({ __inspectHelpers: true });
 export const computePluginSurfaceMetrics = exportedPluginHelpers.computePluginSurfaceMetrics;
+export const computePluginStickyClip = exportedPluginHelpers.computePluginStickyClip;

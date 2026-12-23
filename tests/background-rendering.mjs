@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Connection, WallpaperRuntime, validIframeTarget } from '../sidecars/panel/runtime.mjs';
-import { installWallpaper, installPluginPanelSurface, RENDERER_REVISION, computePluginSurfaceMetrics, computeSidebarItemClip, computeBrowserHoleClipPath, computeShadowOverlayRects, buildBrandingCss } from '../sidecars/panel/renderer.mjs';
+import { installWallpaper, installPluginPanelSurface, RENDERER_REVISION, computePluginSurfaceMetrics, computePluginStickyClip, computeSidebarItemClip, computeBrowserHoleClipPath, computeShadowOverlayRects, buildBrandingCss } from '../sidecars/panel/renderer.mjs';
 import { SettingsStore } from '../sidecars/panel/store.mjs';
 import appearance from '../plugin/appearance.cjs';
 import persistence from '../plugin/persistence.cjs';
@@ -4050,9 +4050,14 @@ try {
         url: 'http://127.0.0.1:1234/',
         webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/page/P1',
     }, 9222, new Set(['H1'])), false, 'Must reject non-iframe targets');
-    assert.deepEqual(computePluginSurfaceMetrics(30, 10), { alpha: 30, blur: 10, cardAlpha: 71, stickyAlpha: 20, stickyBlur: 10 });
-    assert.deepEqual(computePluginSurfaceMetrics(0, 0), { alpha: 0, blur: 0, cardAlpha: 58, stickyAlpha: 12, stickyBlur: 8 });
-    assert.deepEqual(computePluginSurfaceMetrics(100, 0), { alpha: 100, blur: 0, cardAlpha: 100, stickyAlpha: 40, stickyBlur: 8 });
+    assert.deepEqual(computePluginSurfaceMetrics(30, 10), { alpha: 30, blur: 10, cardAlpha: 71, stickyAlpha: 0, stickyBlur: 0 });
+    assert.deepEqual(computePluginSurfaceMetrics(0, 0), { alpha: 0, blur: 0, cardAlpha: 58, stickyAlpha: 0, stickyBlur: 0 });
+    assert.deepEqual(computePluginSurfaceMetrics(100, 0), { alpha: 100, blur: 0, cardAlpha: 100, stickyAlpha: 0, stickyBlur: 0 });
+    assert.equal(computePluginStickyClip({ top: 129, bottom: 800, height: 671 }, { top: 129, bottom: Infinity }), '');
+    assert.equal(computePluginStickyClip({ top: 128.6, bottom: 800, height: 671.4 }, { top: 129, bottom: Infinity }), '', 'Subpixel <=0.5px tolerance must not trigger sticky clip');
+    assert.equal(computePluginStickyClip({ top: -171, bottom: 2200, height: 2371 }, { top: 129, bottom: Infinity }), 'inset(300px -20px -24px)');
+    assert.equal(computePluginStickyClip({ top: 10, bottom: 80, height: 70 }, { top: 129, bottom: Infinity }), 'inset(100% 0px 0px)');
+    assert.equal(computePluginStickyClip({ top: 480, bottom: 580, height: 100 }, { top: -Infinity, bottom: 540 }), 'inset(-20px -20px 40px)');
 
     // End-to-end real Chromium OOPIF right-sidebar plugin compatibility tests (Sidecar UI, MCP App, custom vars, sticky bars, light-in-dark, exclusions, live updates, lossless restore)
     const pluginServer = createServer((req, res) => {
@@ -4092,6 +4097,29 @@ try {
                 html,body{margin:0;height:100%;background:rgb(247,247,248);color:#1d1f21}
                 .panel-wrap{background:rgb(247,247,248);padding:8px}
             </style></head><body><div class="panel-wrap">Light plugin</div></body></html>`);
+            return;
+        }
+        if (req.url === '/swarm-lazy') {
+            res.end(`<!doctype html><html style="color-scheme:dark;--sw-bg:rgb(60,59,59)"><head><style>
+                html,body{margin:0;background:var(--sw-bg);color:#fff}
+                .board{display:flex;flex-direction:column}
+                .header{position:sticky;top:0;z-index:10;height:44px;background:var(--sw-bg);box-sizing:border-box;padding:10px}
+                .toolbar{position:sticky;top:44px;z-index:9;height:36px;background:var(--sw-bg);box-shadow:0 0 0 100vmax var(--sw-bg);box-sizing:border-box;padding:8px}
+                .feed{display:flex;flex-direction:column}
+                .msg{height:120px;padding:12px;box-sizing:border-box}
+                #jump-latest{position:fixed;right:12px;bottom:12px;z-index:9;background:rgb(70,69,69);color:#fff;border:0;padding:6px 10px}
+            </style></head><body>
+                <div class="board">
+                    <header class="header">Swarm Header</header>
+                    <main class="main">
+                        <section id="tab-feed">
+                            <div class="toolbar">Search bar</div>
+                            <div id="feed" class="feed">${Array.from({ length: 16 }, (_, i) => `<div class="msg" id="msg-${i}">Message #${i}</div>`).join('')}</div>
+                            <button id="jump-latest">Latest</button>
+                        </section>
+                    </main>
+                </div>
+            </body></html>`);
             return;
         }
         if (req.url === '/native-plugin') {
@@ -4252,8 +4280,8 @@ try {
         assert.equal(mcpState.bodyBg, 'rgba(0, 0, 0, 0)');
         assert.equal(mcpState.headerBg, 'rgba(0, 0, 0, 0)');
         assert.equal(mcpState.footerBg, 'rgba(0, 0, 0, 0)');
-        assert.match(mcpState.toolbarBlur, /blur\(10px\)/, 'Sticky toolbar must get frosted backdrop blur');
-        assert.notEqual(mcpState.toolbarBg, 'rgb(60, 59, 59)', 'Sticky toolbar must become translucent');
+        assert.equal(mcpState.toolbarBlur, 'none', 'Sticky toolbar must stay seamless without redundant backdrop blur');
+        assert.equal(mcpState.toolbarBg, 'rgba(0, 0, 0, 0)', 'Sticky toolbar must become seamlessly transparent');
         assert.equal(mcpState.cardAttr, 'card', 'Neutral secondary surface must be classified as card');
         assert.notEqual(mcpState.cardBg, 'rgb(69, 68, 68)', 'Card surface must become translucent');
         assert.equal(mcpState.btnBg, 'rgb(106, 159, 203)', 'Saturated primary button must remain untouched');
@@ -4311,7 +4339,7 @@ try {
         }))()`, 'live slider update');
         assert.equal(afterLive.alpha, '60%');
         assert.equal(afterLive.cardAlpha, '83%');
-        assert.match(afterLive.toolbarBlur, /blur\(16px\)/);
+        assert.equal(afterLive.toolbarBlur, 'none');
         assert.equal(afterLive.scans, scansBefore, 'Live opacity/blur drag must not trigger unnecessary full DOM rescans');
 
         // P0-2: Dragging a non-right-sidebar slider (e.g. wallpaper opacity / composerBlur) skips plugin OOPIF CDP evals and host slot scan
@@ -4444,6 +4472,74 @@ try {
         assert.equal(await evalOn(pluginHostClient, 'document.querySelector("#light-iframe").getAttribute("data-ag-ui-iframe-scheme")', 'scheme cleared by dispose'), null);
         await pluginRuntime.update(true, false);
         assert.equal(await evalOn(pluginHostClient, 'document.querySelector("#light-iframe").getAttribute("data-ag-ui-iframe-scheme")', 'scheme re-applied after rebuild'), 'light');
+
+        // 5b. Event-driven instant auto-attach (no polling update() call!) + Swarm stacked sticky-header scroll clipping
+        let lazySwarmClient;
+        try {
+            const lazyStartAt = Date.now();
+            await evalOn(pluginHostClient, `(() => {
+                const slot = document.createElement('div');
+                slot.id = 'lazy-swarm-slot';
+                slot.setAttribute('data-testid', 'sidecar-iframe-slot');
+                slot.setAttribute('data-sidecar-id', 'swarm/swarm_board');
+                slot.setAttribute('data-visible', 'true');
+                slot.style.cssText = 'position:absolute;right:0;top:40px;width:420px;height:600px';
+                slot.innerHTML = '<iframe id="lazy-swarm-iframe" src="${pluginOrigin}/swarm-lazy" style="width:100%;height:100%;border:0"></iframe>';
+                document.querySelector('.pointer-events-none.overflow-clip').append(slot);
+            })()`, 'mount lazy swarm iframe');
+            let lazyTarget;
+            await until(async () => {
+                const list = await fetch('http://127.0.0.1:' + port + '/json/list').then(r => r.json());
+                lazyTarget = list.find(t => t.type === 'iframe' && t.parentId === pluginHostTargetId && t.url.endsWith('/swarm-lazy'));
+                return Boolean(lazyTarget);
+            }, 'Lazy swarm iframe target did not appear');
+            lazySwarmClient = new Connection(lazyTarget.webSocketDebuggerUrl);
+            await lazySwarmClient.open();
+            // Do NOT call pluginRuntime.update() — verify Target.setAutoAttach + host slot signal adapts it automatically!
+            await until(() => evalOn(lazySwarmClient, 'document.documentElement?.getAttribute("data-ag-ui-panel-active") === "true" && getComputedStyle(document.querySelector(".header")).backgroundColor === "rgba(0, 0, 0, 0)"', 'auto-attached lazy swarm'), 'Lazy swarm iframe was not adapted automatically via event-driven CDP attach');
+            const lazyElapsedMs = Date.now() - lazyStartAt;
+            assert.ok(lazyElapsedMs < 1500, `Event-driven attach should beat 1500ms polling (took ${lazyElapsedMs}ms)`);
+
+            // Verify stacked sticky headers stay transparent & scroll clips #feed cleanly behind header+toolbar without clipping fixed #jump-latest
+            const beforeScroll = await evalOn(lazySwarmClient, `(() => ({
+                headerBg: getComputedStyle(document.querySelector('.header')).backgroundColor,
+                toolbarBg: getComputedStyle(document.querySelector('.toolbar')).backgroundColor,
+                toolbarShadow: getComputedStyle(document.querySelector('.toolbar')).boxShadow,
+                feedClip: document.querySelector('#feed').style.clipPath,
+            }))()`, 'swarm before scroll');
+            assert.equal(beforeScroll.headerBg, 'rgba(0, 0, 0, 0)');
+            assert.equal(beforeScroll.toolbarBg, 'rgba(0, 0, 0, 0)');
+            assert.equal(beforeScroll.toolbarShadow, 'none');
+            assert.equal(beforeScroll.feedClip, '', 'Unscrolled feed must not be clipped');
+
+            await evalOn(lazySwarmClient, 'window.scrollTo(0, 260)', 'scroll swarm feed');
+            await until(() => evalOn(lazySwarmClient, 'Boolean(document.querySelector("#feed").style.clipPath)', 'swarm feed clipped'), 'Scrolled swarm feed was not clipped behind sticky headers');
+            const scrolledClip = await evalOn(lazySwarmClient, `(() => {
+                const toolbar = document.querySelector('.toolbar');
+                const feed = document.querySelector('#feed');
+                const jump = document.querySelector('#jump-latest');
+                const tr = toolbar.getBoundingClientRect();
+                const fr = feed.getBoundingClientRect();
+                return {
+                    feedClip: feed.style.clipPath,
+                    expectedTopCut: Math.ceil(tr.bottom - fr.top),
+                    headerClip: document.querySelector('.header').style.clipPath,
+                    toolbarClip: toolbar.style.clipPath,
+                    jumpClip: jump.style.clipPath,
+                };
+            })()`, 'swarm scrolled clip check');
+            assert.equal(scrolledClip.feedClip, `inset(${scrolledClip.expectedTopCut}px -20px -24px)`, 'Feed must clip cleanly at the bottom edge of stacked sticky headers');
+            assert.equal(scrolledClip.headerClip, '');
+            assert.equal(scrolledClip.toolbarClip, '');
+            assert.equal(scrolledClip.jumpClip, '', 'Fixed #jump-latest button must remain unclipped');
+
+            await evalOn(lazySwarmClient, 'window.scrollTo(0, 0)', 'scroll swarm back to top');
+            await until(() => evalOn(lazySwarmClient, 'document.querySelector("#feed").style.clipPath === ""', 'swarm clip cleared at top'), 'Scrolling back to top did not clear feed clip-path');
+        } finally {
+            lazySwarmClient?.close();
+            await evalOn(pluginHostClient, 'document.querySelector("#lazy-swarm-slot")?.remove()', 'cleanup lazy swarm slot');
+            await delay(50);
+        }
 
         // 6. Verify Scenario D: excluded iframes (native opt-out, full-page slot, inline chat iframe) remain untouched
         for (const [label, conn] of [['native opt-out', nativeClient], ['full-page slot', fullPageClient], ['inline chat iframe', inlineClient]]) {

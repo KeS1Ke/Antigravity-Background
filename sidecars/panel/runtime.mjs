@@ -27,6 +27,25 @@ const PLUGIN_HEARTBEAT_SKIP_MS = 3000;
 const NON_HOST_REPROBE_MS = 15000;
 const ATTACH_RETRY_DELAYS = [80, 120, 200, 350, 600, 1000, 1500];
 const HOST_PROBE_EXPRESSION = '(window === window.top && Boolean(window.electronNative && window.nativeStorage)) ? true : (document.readyState === "complete" ? "SETTLED" : "LOADING")';
+const PLUGIN_EARLY_GUARD_SOURCE =
+    '(() => {' +
+    'if (window === window.top) return;' +
+    'const apply = () => {' +
+    'if (document.documentElement?.dataset?.agUiPanelNative === "true" || window.__antigravityUiPluginSurface) return;' +
+    'if (typeof window.__agUiEarlyGuard === "function") return;' +
+    'try {' +
+    'const s = new CSSStyleSheet();' +
+    's.replaceSync(\'html:not([data-ag-ui-panel-native="true"]),html:not([data-ag-ui-panel-native="true"])>body{background-color:transparent!important;background-image:none!important}\');' +
+    'document.adoptedStyleSheets = [...document.adoptedStyleSheets, s];' +
+    'let timer = 0;' +
+    'const guard = () => { clearTimeout(timer); document.adoptedStyleSheets = document.adoptedStyleSheets.filter(x => x !== s); if (window.__agUiEarlyGuard === guard) delete window.__agUiEarlyGuard; };' +
+    'timer = setTimeout(guard, 3000);' +
+    'window.__agUiEarlyGuard = guard;' +
+    '} catch {}' +
+    '};' +
+    'if (document.documentElement) apply();' +
+    'else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); apply(); } }).observe(document, { childList: true });' +
+    '})();';
 const COLLECT_PLUGIN_SLOTS_RAW =
     'const rightBody = document.querySelector(\'[data-side-panel-body]:not([data-has-browser-hole="true"])\');' +
     'const rawEntries = [];' +
@@ -252,6 +271,27 @@ export class Connection {
         this.lastPluginColorScheme = null;
         this.lastPluginDisabledAt = 0;
         this.lastPluginSlotScan = null;
+        this.earlyScriptId = '';
+        this.eventListeners = new Set();
+        this.onClose = null;
+        this.attachedIframeSessions = new Map();
+        this.attachedIframeBySessionId = new Map();
+        this.hostEventsSetup = false;
+        this.hostEventsPromise = null;
+        this.initializingAutoAttach = false;
+    }
+
+    onEvent(listener) {
+        this.eventListeners.add(listener);
+        return () => this.eventListeners.delete(listener);
+    }
+
+    _notifyClose() {
+        const cb = this.onClose;
+        this.onClose = null;
+        if (cb) {
+            try { cb(); } catch {}
+        }
     }
 
     _resetBuffers() {
@@ -277,7 +317,15 @@ export class Connection {
         } catch {
             return;
         }
-        const operation = this.pending.get(reply?.id);
+        if (reply?.id === undefined) {
+            if (reply?.method && this.eventListeners.size > 0) {
+                for (const listener of this.eventListeners) {
+                    try { listener(reply); } catch {}
+                }
+            }
+            return;
+        }
+        const operation = this.pending.get(reply.id);
         if (!operation) return;
         this.pending.delete(reply.id);
         clearTimeout(operation.timer);
@@ -429,6 +477,7 @@ export class Connection {
                     this.readyState = 2;
                     this._resetBuffers();
                     this._rejectAllPending('界面连接已断开。');
+                    this._notifyClose();
                 });
                 socket.on('error', () => socket.destroy());
                 resolve();
@@ -441,7 +490,7 @@ export class Connection {
         });
     }
 
-    command(method, params = {}) {
+    _sendCommand(method, params = {}, sessionId = undefined) {
         return new Promise((resolve, reject) => {
             if (this.readyState !== 1 || !this.socket || this.socket.destroyed) {
                 return reject(new Error('界面连接已断开。'));
@@ -450,7 +499,8 @@ export class Connection {
             const timer = setTimeout(() => { this.pending.delete(id); reject(new Error('界面命令超时。')); }, 3000);
             this.pending.set(id, { resolve, reject, timer });
             try {
-                this.socket.write(encodeWsFrame(0x1, Buffer.from(JSON.stringify({ id, method, params }), 'utf8')));
+                const payload = sessionId ? { id, sessionId, method, params } : { id, method, params };
+                this.socket.write(encodeWsFrame(0x1, Buffer.from(JSON.stringify(payload), 'utf8')));
             } catch (error) {
                 this.pending.delete(id);
                 clearTimeout(timer);
@@ -459,16 +509,50 @@ export class Connection {
         });
     }
 
+    command(method, params = {}) {
+        return this._sendCommand(method, params);
+    }
+
     close() {
         if (this.readyState === 2) return;
         this.readyState = 2;
         this._resetBuffers();
         this._rejectAllPending('界面连接已断开。');
+        this._notifyClose();
         if (this.openingReq) {
             this.openingReq.destroy();
             this.openingReq = null;
         }
         if (this.socket && !this.socket.destroyed) this.socket.destroy();
+    }
+}
+
+class FlattenedSession {
+    constructor(parent, sessionId, targetId, url = '') {
+        this.parent = parent;
+        this.sessionId = sessionId;
+        this.targetId = targetId;
+        this.url = url;
+        this.closed = false;
+        this.installedKey = undefined;
+        this.lastPluginPayloadSig = undefined;
+        this.lastPluginSyncedAt = 0;
+        this.lastPluginColorScheme = null;
+        this.lastPluginDisabledAt = 0;
+        this.earlyScriptId = '';
+    }
+
+    get readyState() {
+        return this.closed ? 2 : this.parent.readyState;
+    }
+
+    command(method, params = {}) {
+        if (this.closed) return Promise.reject(new Error('界面连接已断开。'));
+        return this.parent._sendCommand(method, params, this.sessionId);
+    }
+
+    close() {
+        this.closed = true;
     }
 }
 
@@ -552,6 +636,10 @@ export class WallpaperRuntime {
         this.pendingDiscover = false;
         this.pendingActivate = false;
         this.lastDiscoveryAt = 0;
+        this.lastDesired = null;
+        this.quickSyncTimers = new Map();
+        this.quickSyncInFlight = new Map();
+        this.quickSyncPending = new Set();
         this.timer = undefined;
         this.timerToken = 0;
     }
@@ -691,10 +779,10 @@ export class WallpaperRuntime {
             }
         }
         const iframeTargets = list.filter(target => validIframeTarget(target, port, hostIds));
-        const liveIframeUrls = new Set();
+        const liveIframeIds = new Set();
         this.iframeTargetsByParent.clear();
         for (const target of iframeTargets) {
-            liveIframeUrls.add(target.webSocketDebuggerUrl);
+            liveIframeIds.add(target.id);
             let group = this.iframeTargetsByParent.get(target.parentId);
             if (!group) {
                 group = new Map();
@@ -707,10 +795,28 @@ export class WallpaperRuntime {
             });
         }
         for (const [key, connection] of this.connections) {
-            if (!live.has(key)) { connection.close(); this.connections.delete(key); }
+            if (!live.has(key)) { connection.close(); this.connections.delete(key); continue; }
+            const parentId = this.hostTargetByUrl.get(key);
+            if (parentId && connection.attachedIframeSessions.size > 0) {
+                let group = this.iframeTargetsByParent.get(parentId);
+                for (const [targetId, attached] of connection.attachedIframeSessions) {
+                    liveIframeIds.add(targetId);
+                    if (!group) {
+                        group = new Map();
+                        this.iframeTargetsByParent.set(parentId, group);
+                    }
+                    if (!group.has(targetId)) {
+                        group.set(targetId, {
+                            id: targetId,
+                            url: attached.url,
+                            wsUrl: '',
+                        });
+                    }
+                }
+            }
         }
-        for (const [key, connection] of this.pluginConnections) {
-            if (!liveIframeUrls.has(key)) { connection.close(); this.pluginConnections.delete(key); }
+        for (const [targetId, connection] of this.pluginConnections) {
+            if (!liveIframeIds.has(targetId)) { connection.close(); this.pluginConnections.delete(targetId); }
         }
         this.lastDiscoveryAt = Date.now();
         return live;
@@ -1105,6 +1211,197 @@ export class WallpaperRuntime {
         }
     }
 
+    async ensureEarlyGuard(connection) {
+        if (!connection || connection.earlyScriptId) return;
+        const res = await connection.command('Page.addScriptToEvaluateOnNewDocument', {
+            source: PLUGIN_EARLY_GUARD_SOURCE,
+        }).catch(() => null);
+        if (res?.identifier && connection.readyState === 1) {
+            connection.earlyScriptId = res.identifier;
+        }
+    }
+
+    async removeEarlyGuard(connection) {
+        if (!connection?.earlyScriptId) return;
+        const identifier = connection.earlyScriptId;
+        connection.earlyScriptId = '';
+        await connection.command('Page.removeScriptToEvaluateOnNewDocument', { identifier }).catch(() => {});
+    }
+
+    cleanupHostSessions(hostKey, hostConn) {
+        const timer = this.quickSyncTimers.get(hostKey);
+        if (timer !== undefined) {
+            clearTimeout(timer);
+            this.quickSyncTimers.delete(hostKey);
+        }
+        this.quickSyncPending.delete(hostKey);
+        for (const targetId of hostConn.attachedIframeSessions.keys()) {
+            const existing = this.pluginConnections.get(targetId);
+            if (existing && existing.parent === hostConn) {
+                existing.close();
+                this.pluginConnections.delete(targetId);
+            }
+        }
+        hostConn.attachedIframeSessions.clear();
+        hostConn.attachedIframeBySessionId.clear();
+    }
+
+    setupHostEvents(hostKey, hostConn) {
+        if (hostConn.hostEventsSetup) return Promise.resolve();
+        if (hostConn.hostEventsPromise) return hostConn.hostEventsPromise;
+        hostConn.onEvent(msg => this.handleHostEvent(hostKey, hostConn, msg));
+        hostConn.onClose = () => this.cleanupHostSessions(hostKey, hostConn);
+        hostConn.initializingAutoAttach = true;
+        const promise = (async () => {
+            try {
+                await Promise.all([
+                    hostConn._sendCommand('Target.setAutoAttach', {
+                        autoAttach: true,
+                        waitForDebuggerOnStart: false,
+                        flatten: true,
+                        filter: [{ type: 'iframe', exclude: false }],
+                    }).catch(() => hostConn._sendCommand('Target.setAutoAttach', {
+                        autoAttach: true,
+                        waitForDebuggerOnStart: false,
+                        flatten: true,
+                    }).catch(() => {})),
+                    hostConn._sendCommand('Runtime.addBinding', {
+                        name: '__agUiHostSignal',
+                    }).catch(() => {}),
+                ]);
+            } finally {
+                hostConn.initializingAutoAttach = false;
+                hostConn.hostEventsSetup = true;
+                hostConn.hostEventsPromise = null;
+            }
+        })();
+        hostConn.hostEventsPromise = promise;
+        return promise;
+    }
+
+    handleHostEvent(hostKey, hostConn, msg) {
+        if (this.stopped || hostConn.readyState !== 1) return;
+        const method = msg?.method;
+        const params = msg?.params;
+        if (!method || !params) return;
+
+        if (method === 'Target.attachedToTarget') {
+            const { sessionId, targetInfo, waitingForDebugger } = params;
+            if (waitingForDebugger && sessionId) {
+                hostConn._sendCommand('Runtime.runIfWaitingForDebugger', {}, sessionId).catch(() => {});
+            }
+            const targetId = targetInfo?.targetId;
+            const url = typeof targetInfo?.url === 'string' ? targetInfo.url : '';
+            if (!sessionId || targetInfo?.type !== 'iframe' || !targetId) return;
+            if (/^plugin:\/\/antigravity-ui--panel-/i.test(url)) return;
+            hostConn.attachedIframeSessions.set(targetId, { sessionId, targetId, url });
+            hostConn.attachedIframeBySessionId.set(sessionId, targetId);
+            const parentId = this.hostTargetByUrl.get(hostKey);
+            if (parentId) {
+                let group = this.iframeTargetsByParent.get(parentId);
+                if (!group) {
+                    group = new Map();
+                    this.iframeTargetsByParent.set(parentId, group);
+                }
+                const prev = group.get(targetId);
+                group.set(targetId, { id: targetId, url: url || prev?.url || '', wsUrl: prev?.wsUrl || '' });
+            }
+            if (!hostConn.initializingAutoAttach) {
+                hostConn.pluginSlotSignature = '';
+                this.scheduleQuickPluginSync(hostKey);
+            }
+            return;
+        }
+
+        if (method === 'Target.detachedFromTarget') {
+            const sessionId = params.sessionId;
+            const targetId = params.targetId || (sessionId ? hostConn.attachedIframeBySessionId.get(sessionId) : '');
+            if (sessionId) hostConn.attachedIframeBySessionId.delete(sessionId);
+            if (!targetId) return;
+            const attached = hostConn.attachedIframeSessions.get(targetId);
+            if (!sessionId || !attached || attached.sessionId === sessionId) {
+                hostConn.attachedIframeSessions.delete(targetId);
+                const parentId = this.hostTargetByUrl.get(hostKey);
+                if (parentId) this.iframeTargetsByParent.get(parentId)?.delete(targetId);
+                const existing = this.pluginConnections.get(targetId);
+                if (existing && (!sessionId || existing.sessionId === sessionId)) {
+                    existing.close();
+                    this.pluginConnections.delete(targetId);
+                }
+                hostConn.rightPanelFrameIds.delete(targetId);
+                hostConn.nonRightPanelFrameIds.delete(targetId);
+                hostConn.iframeSchemeByFrameId.delete(targetId);
+            }
+            return;
+        }
+
+        if (method === 'Target.targetInfoChanged') {
+            const targetInfo = params.targetInfo;
+            const targetId = targetInfo?.targetId;
+            if (targetInfo?.type !== 'iframe' || !targetId) return;
+            const attached = hostConn.attachedIframeSessions.get(targetId);
+            if (!attached) return;
+            const nextUrl = typeof targetInfo.url === 'string' ? targetInfo.url : '';
+            if (/^plugin:\/\/antigravity-ui--panel-/i.test(nextUrl)) {
+                hostConn.attachedIframeSessions.delete(targetId);
+                hostConn.attachedIframeBySessionId.delete(attached.sessionId);
+                return;
+            }
+            const urlChanged = Boolean(nextUrl && nextUrl !== attached.url);
+            if (nextUrl) attached.url = nextUrl;
+            const parentId = this.hostTargetByUrl.get(hostKey);
+            const entry = parentId ? this.iframeTargetsByParent.get(parentId)?.get(targetId) : null;
+            if (entry && nextUrl) entry.url = nextUrl;
+            if (urlChanged && !hostConn.initializingAutoAttach) {
+                const existing = this.pluginConnections.get(targetId);
+                if (existing) {
+                    existing.installedKey = undefined;
+                    existing.lastPluginPayloadSig = undefined;
+                    existing.lastPluginSyncedAt = 0;
+                }
+                this.scheduleQuickPluginSync(hostKey);
+            }
+            return;
+        }
+
+        if (method === 'Runtime.bindingCalled' && params.name === '__agUiHostSignal') {
+            this.scheduleQuickPluginSync(hostKey);
+        }
+    }
+
+    scheduleQuickPluginSync(hostKey) {
+        if (this.stopped || !this.lastDesired) return;
+        const sidebar = computeSidebarPayload(this.lastDesired.surfaces);
+        if (!this.lastDesired.enabled || sidebar.alpha >= 100) return;
+        if (this.quickSyncInFlight.has(hostKey)) {
+            this.quickSyncPending.add(hostKey);
+            return;
+        }
+        if (this.quickSyncTimers.has(hostKey)) return;
+        const timer = setTimeout(() => {
+            this.quickSyncTimers.delete(hostKey);
+            if (this.stopped || !this.lastDesired) return;
+            const hostConn = this.connections.get(hostKey);
+            if (!hostConn || hostConn.nonHost || !hostConn.hostVerified || hostConn.readyState !== 1) return;
+            const run = (async () => {
+                try {
+                    const desired = this.lastDesired;
+                    if (!desired || this.stopped) return;
+                    const currentSidebar = computeSidebarPayload(desired.surfaces);
+                    if (!desired.enabled || currentSidebar.alpha >= 100) return;
+                    await this.syncPluginPanels(desired, new Set([hostKey]), false, { skipSlotScan: false });
+                } catch {} finally {
+                    this.quickSyncInFlight.delete(hostKey);
+                    if (this.quickSyncPending.delete(hostKey) && !this.stopped) {
+                        this.scheduleQuickPluginSync(hostKey);
+                    }
+                }
+            })();
+            this.quickSyncInFlight.set(hostKey, run);
+        }, 0);
+        this.quickSyncTimers.set(hostKey, timer);
+    }
+
     async syncPluginPanels(desired, hostKeys, force = false, { skipSlotScan = false } = {}) {
         const sidebar = computeSidebarPayload(desired.surfaces);
         const wantActive = Boolean(desired.enabled && sidebar.alpha < 100);
@@ -1143,12 +1440,13 @@ export class WallpaperRuntime {
                     hostColorScheme,
                 };
                 await Promise.allSettled([...childTargets.values()].map(async target => {
-                    const existing = this.pluginConnections.get(target.wsUrl);
+                    const existing = this.pluginConnections.get(target.id);
                     if (existing) {
                         const shouldThrottle = !desired.enabled && !force && existing.lastPluginDisabledAt &&
                             (now - existing.lastPluginDisabledAt < PLUGIN_HEARTBEAT_SKIP_MS);
                         if (!shouldThrottle) {
                             try {
+                                await this.removeEarlyGuard(existing);
                                 await this.evaluatePluginPanel(existing, disablePayload);
                                 existing.lastPluginPayloadSig = undefined;
                                 existing.lastPluginSyncedAt = 0;
@@ -1156,12 +1454,12 @@ export class WallpaperRuntime {
                                 existing.lastPluginDisabledAt = Date.now();
                             } catch {
                                 existing.close();
-                                this.pluginConnections.delete(target.wsUrl);
+                                this.pluginConnections.delete(target.id);
                             }
                         }
-                        if (desired.enabled && this.pluginConnections.get(target.wsUrl) === existing) {
+                        if (desired.enabled && this.pluginConnections.get(target.id) === existing) {
                             existing.close();
-                            this.pluginConnections.delete(target.wsUrl);
+                            this.pluginConnections.delete(target.id);
                         }
                     }
                     schemeEntries.push([target.id, '']);
@@ -1181,9 +1479,10 @@ export class WallpaperRuntime {
             const now = Date.now();
             await Promise.allSettled([...childTargets.values()].map(async target => {
                 if (!rightPanelFrameIds.has(target.id)) {
-                    const existing = this.pluginConnections.get(target.wsUrl);
+                    const existing = this.pluginConnections.get(target.id);
                     if (existing) {
                         try {
+                            await this.removeEarlyGuard(existing);
                             await this.evaluatePluginPanel(existing, {
                                 enabled: false,
                                 owner: desired.owner,
@@ -1193,13 +1492,19 @@ export class WallpaperRuntime {
                             });
                         } catch {}
                         existing.close();
-                        this.pluginConnections.delete(target.wsUrl);
+                        this.pluginConnections.delete(target.id);
                     }
                     schemeEntries.push([target.id, '']);
                     return;
                 }
 
-                let pluginConn = this.pluginConnections.get(target.wsUrl);
+                const attached = hostConn.attachedIframeSessions.get(target.id);
+                let pluginConn = this.pluginConnections.get(target.id);
+                if (pluginConn && pluginConn instanceof FlattenedSession && (!attached || pluginConn.sessionId !== attached.sessionId || pluginConn.parent !== hostConn)) {
+                    pluginConn.close();
+                    this.pluginConnections.delete(target.id);
+                    pluginConn = undefined;
+                }
                 if (!force &&
                     pluginConn &&
                     pluginConn.installedKey === RENDERER_KEY &&
@@ -1213,16 +1518,29 @@ export class WallpaperRuntime {
                 }
                 try {
                     if (!pluginConn) {
-                        pluginConn = new Connection(target.wsUrl);
-                        await pluginConn.open();
-                        if (this.stopped) {
-                            pluginConn.close();
+                        if (attached) {
+                            pluginConn = new FlattenedSession(hostConn, attached.sessionId, target.id, target.url || attached.url);
+                        } else if (target.wsUrl) {
+                            pluginConn = new Connection(target.wsUrl);
+                            await pluginConn.open();
+                            if (this.stopped) {
+                                pluginConn.close();
+                                return;
+                            }
+                        } else {
                             return;
                         }
-                        this.pluginConnections.set(target.wsUrl, pluginConn);
+                        this.pluginConnections.set(target.id, pluginConn);
+                    }
+                    if (!pluginConn.earlyScriptId) {
+                        await this.ensureEarlyGuard(pluginConn);
+                        if (this.stopped) return;
                     }
                     const outcome = await this.evaluatePluginPanel(pluginConn, pluginPayload);
                     if (this.stopped) return;
+                    if (outcome?.value === 'NATIVE') {
+                        await this.removeEarlyGuard(pluginConn);
+                    }
                     if (outcome?.value === 'OK' || outcome?.value === 'NATIVE') {
                         pluginConn.lastPluginPayloadSig = payloadSig;
                         pluginConn.lastPluginSyncedAt = Date.now();
@@ -1239,7 +1557,7 @@ export class WallpaperRuntime {
                     schemeEntries.push([target.id, desiredScheme]);
                 } catch {
                     pluginConn?.close();
-                    this.pluginConnections.delete(target.wsUrl);
+                    this.pluginConnections.delete(target.id);
                 }
             }));
             if (!this.stopped) await this.syncHostIframeSchemes(hostConn, schemeEntries);
@@ -1372,10 +1690,20 @@ export class WallpaperRuntime {
                 ...(this.lastLayout ? { layout: this.lastLayout } : {}),
             };
             if (appliedHosts.size > 0) {
+                this.lastDesired = desired;
+                await Promise.allSettled([...appliedHosts].map(hostKey => {
+                    const hostConn = this.connections.get(hostKey);
+                    return hostConn && !hostConn.nonHost && hostConn.hostVerified
+                        ? this.setupHostEvents(hostKey, hostConn)
+                        : Promise.resolve();
+                }));
+                if (this.stopped) return;
                 const forcePluginSync = Boolean(activate && discover);
                 const skipSlotScan = Boolean(!discover && activate);
                 await this.syncPluginPanels(desired, appliedHosts, forcePluginSync, { skipSlotScan });
                 if (this.stopped) return;
+            } else {
+                this.lastDesired = desired;
             }
         } catch (error) {
             if (this.stopped) return;
@@ -1391,36 +1719,47 @@ export class WallpaperRuntime {
     async stop() {
         this.stopped = true;
         this.stopTimer();
+        for (const timer of this.quickSyncTimers.values()) clearTimeout(timer);
+        this.quickSyncTimers.clear();
+        this.quickSyncPending.clear();
         if (this.operation) {
             await Promise.race([
                 this.operation.catch(() => {}),
                 new Promise(resolve => setTimeout(resolve, 1200)),
             ]);
         }
+        if (this.quickSyncInFlight.size > 0) {
+            await Promise.race([
+                Promise.allSettled([...this.quickSyncInFlight.values()]),
+                new Promise(resolve => setTimeout(resolve, 600)),
+            ]);
+        }
         const expression = '(' + getInstallWallpaperSource() + ')(' +
             JSON.stringify({ enabled: false, owner: this.owner, generation: this.generation }) + ')';
         const pluginExpression = '(' + getInstallPluginPanelSource() + ')(' +
             JSON.stringify({ enabled: false, owner: this.owner, generation: this.generation }) + ')';
+        // Send plugin disable evaluations before closing parent host connections (flattened sessions reuse them).
         await Promise.allSettled([
-            ...[...this.connections.values()].map(async connection => {
-                try {
-                    if (!connection.nonHost) {
-                        await Promise.race([
-                            connection.command('Runtime.evaluate', { expression, awaitPromise: true }),
-                            new Promise(resolve => setTimeout(resolve, 1500)),
-                        ]);
-                    }
-                } finally { connection.close(); }
-            }),
             ...[...this.pluginConnections.values()].map(async connection => {
-                try {
+                await Promise.race([
+                    (async () => {
+                        await this.removeEarlyGuard(connection);
+                        await connection.command('Runtime.evaluate', { expression: pluginExpression, awaitPromise: true });
+                    })(),
+                    new Promise(resolve => setTimeout(resolve, 1500)),
+                ]).catch(() => {});
+            }),
+            ...[...this.connections.values()].map(async connection => {
+                if (!connection.nonHost) {
                     await Promise.race([
-                        connection.command('Runtime.evaluate', { expression: pluginExpression, awaitPromise: true }),
+                        connection.command('Runtime.evaluate', { expression, awaitPromise: true }),
                         new Promise(resolve => setTimeout(resolve, 1500)),
-                    ]);
-                } finally { connection.close(); }
+                    ]).catch(() => {});
+                }
             }),
         ]);
+        for (const connection of this.pluginConnections.values()) connection.close();
+        for (const connection of this.connections.values()) connection.close();
         this.connections.clear();
         this.pluginConnections.clear();
         this.cachedInspectorPort = 0;

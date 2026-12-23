@@ -249,3 +249,13 @@
 - **修复方案**：`revision = 44` 在 `installWallpaper` 内新增纯函数 `computeSidebarItemClip(itemRect, bounds)` 与轻量读写分离同步器 `syncSidebarStickyContainers`：
   - **保持壁纸连续且不建多余 Backdrop Root**：吸顶分组头与吸底架继续保持透明，仅对实际越过吸顶头下沿或 `[data-testid="bottom-sticky-shelves"]` 上沿（超过 `0.5px` 亚像素容差）的虚拟条目写入 `clip-path: inset(...)`（完全遮挡时写 `inset(100% 0px 0px)` 同时阻断穿透点击；部分遮挡时保留左右 `-20px` 与未裁侧 `-24px` 阴影余量；非重叠条目不设 `clip-path`，不影响选中行 `backdrop-filter`）。
   - **多分组顶出兼容与低开销同步**：当更高 `z-index` 的下一分组头（如 `z-index: 20`）滚动顶入当前吸顶头（`z-index: 10`）时，平滑裁切旧吸顶头底部而非裁切新分组头；滚动时在既有捕获阶段 `onScroll` 中对当前侧栏容器即时同步，并以无 `subtree` 的 `MutationObserver`（监听列表 `childList`/`style`/`class` 与父容器 `childList`）及 `ResizeObserver` / `resize` 响应折叠展开、吸底架增删与视口缩放，`dispose()` 时完整清理残留 `clip-path` 与监听。
+
+
+## 32. 插件面板吸顶区无重叠滚动裁剪与事件驱动瞬时附加（`renderer` `version = 18` / `revision = 47`）
+
+- **问题成因**：
+  1. 第三方右侧栏插件 OOPIF（如 Swarm `plugin://swarm--swarm_board-*`）常包含多层堆叠的 `position: sticky` 顶栏（`header.header` `top: 0` + `.toolbar` `top: 77px`）；此前 `[data-ag-ui-surface="sticky"]` 仅套用 `20%` 半透明底色与 `backdrop-filter: blur(...)`，在跨源透明根画布下无法有效遮挡滚入顶栏后方的消息流，导致文字穿透重叠。
+  2. Swarm 及多数第三方/MCP 面板由 Antigravity 在首次点击时按需创建而非冷启动预加载；此前 `runtime.mjs` 仅依赖 `1500ms` 心跳轮询 `/json/list` 并为每个 iframe 新建独立 WebSocket 连接，导致首次打开存在 `0.75~1.5s` 原生实底闪烁。
+- **实现方案**：
+  - **吸顶栏透明无缝与滚动内容自动裁剪（`sidecars/panel/renderer.mjs` `revision = 47`）**：将 `[data-ag-ui-surface="sticky"]` 改为透明无额外 `backdrop-filter`（保持与宿主 `[data-side-panel-body]` 一体化壁纸和毛玻璃，仍剥离 `>= 100px` 扩散阴影），同时在 `installPluginPanelSurface` 内新增纯函数 `computePluginStickyClip` 与读写分离同步器 `syncStickyOcclusion`——追踪当前可见且处于吸顶态的 `position: sticky` 顶/底栏（自动串联连续贴顶/贴底的多层吸顶条，按水平投影重叠判定并跳过包含 sticky/`position: fixed` 后代的祖先及插件自有内联 `clip-path`），在 `scroll` / `resize` / 标签切换与增量 DOM 更新时对滚入吸顶区的内容容器动态写入 `clip-path: inset(...)`，卸载或恢复 `100%` 不透明时完整清除。
+  - **事件驱动 CDP 自动附加、复用会话与首帧透明守卫（`sidecars/panel/runtime.mjs`、`renderer.mjs`）**：在已验证宿主 CDP WebSocket 上启用 `Target.setAutoAttach({ autoAttach: true, waitForDebuggerOnStart: false, flatten: true, filter: [{ type: 'iframe', exclude: false }] })` 与 `Runtime.addBinding('__agUiHostSignal')`，通过 `FlattenedSession` 复用宿主会话免独立 WS 握手（不支持时平滑回退独立连接），监听 `Target.attachedToTarget` / `Target.detachedFromTarget` / `Target.targetInfoChanged` 与宿主插槽 `MutationObserver` 即时触发右侧栏校验与注入；对已校验右侧栏会话下发可逆的 `Page.addScriptToEvaluateOnNewDocument` 首帧透明守卫（`window.__agUiEarlyGuard`，3 秒自动兜底并在 `fullRescan()` 采样原色前或停用时主动摘除），并将隐藏预加载面板展开时的 `onResize` 与 `DOMContentLoaded`/`load` 唤醒改为同步 `fullRescan()`，将首次打开兼容延迟从 `~1500ms` 降至毫秒级且保持零死锁风险。

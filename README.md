@@ -6,7 +6,7 @@
 
 **Windows 版 Antigravity 全窗壁纸与磨砂表面定制插件**
 
-[![Version](https://img.shields.io/badge/version-0.3.16-5b8def?style=flat-square)](plugin.json)
+[![Version](https://img.shields.io/badge/version-0.3.17-5b8def?style=flat-square)](plugin.json)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078d4?style=flat-square)](#安装与入口)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2022-3c873a?style=flat-square)](#安装与入口)
 [![Runtime](https://img.shields.io/badge/runtime-Sidecar%20%2B%20CDP-7b61ff?style=flat-square)](docs/adr/0001-live-preview.md)
@@ -139,7 +139,7 @@ Antigravity 桌面端仅在开启本地环回调试端口（`--remote-debugging-
 
 ## 原生交互与兼容修复
 
-针对全窗壁纸层（`z-index: 1000`）与半透明内容区抬升后可能带来的原生界面兼容问题，渲染器（`version = 18 / revision = 46`）持续做了系统性适配：
+针对全窗壁纸层（`z-index: 1000`）与半透明内容区抬升后可能带来的原生界面兼容问题，渲染器（`version = 18 / revision = 47`）持续做了系统性适配：
 
 - **左侧栏吸顶分组头与底部吸底架滚动裁剪防重叠**：透明化嵌套 `.bg-sidebar` 保持壁纸连续透出后，为 `[data-testid="conversation-list-sidebar"]`（虚拟列表）及左侧栏内 `.sticky.bg-sidebar` 容器建立基于 `computeSidebarItemClip` 的增量 `clip-path` 裁剪——仅对实际越过吸顶分组头（如 `Projects`）下沿或 `[data-testid="bottom-sticky-shelves"]` 上沿的条目精确裁切重叠区域（保留非重叠条目无 `clip-path` 以免建立 Backdrop Root 影响选中行毛玻璃，并在更高 `z-index` 的后续分组头顶出当前吸顶头时平滑裁切旧吸顶头底部），兼顾壁纸全透、视觉与点击命中防重叠，并在卸载或停用时完整还原。
 
@@ -151,7 +151,7 @@ Antigravity 桌面端仅在开启本地环回调试端口（`--remote-debugging-
 
 - **左侧栏会话标题与悬停快捷按钮防重叠**：透明化 `.agy-row-actions::before` 后，在左侧栏会话行悬停、键盘聚焦或菜单展开（`aria-expanded="true"`）且存在快捷按钮时，将 `.agy-row-actions` 切为流内定位并隐藏被取代的 `.agy-row-status`，使左侧 `truncate` 标题按按钮实际宽度自动省略截断（零重叠、零行高抖动且保持全透明壁纸透出）。
 
-- **右侧栏第三方插件面板底层兼容**：通过 CDP 自动发现并校验宿主右侧栏内挂载的跨源插件 OOPIF（涵盖 `plugin://` Sidecar UI 插件与 `mcp-app-frame-slot` MCP App 面板，自动排除插件自身、显式声明 `data-ag-ui-panel-native="true"` 的自适配插件、全页视图与对话流内联 iframe），透明化宿主插槽与插件画布、自动分级柔化吸顶工具条（清除超大 `100vmax` 不透明遮罩阴影）与中性卡片容器、保护按钮/弹窗/饱和高亮元素并自动对齐宿主与插件的 `color-scheme` 防止不透明画布回退；随右侧栏开关、不透明度与模糊实时联动，并在 `100%` 不透明或停用插件时无损还原。
+- **右侧栏第三方插件面板底层兼容与事件驱动瞬时附加**：通过宿主 CDP `Target.setAutoAttach`（`flatten: true` 复用宿主会话免独立 WebSocket 握手）与 `Runtime.addBinding` 插槽显隐即时信号毫秒级发现并校验右侧栏跨源插件 OOPIF（涵盖 `plugin://` Sidecar UI 插件与 `mcp-app-frame-slot` MCP App 面板，自动排除插件自身、显式声明 `data-ag-ui-panel-native="true"` 的自适配插件、全页视图与对话流内联 iframe），配合 `Page.addScriptToEvaluateOnNewDocument` 首帧透明守卫与预加载隐藏面板同步唤醒大幅缩短首次打开生效延迟；透明化宿主插槽、插件画布与吸顶栏（清除超大 `100vmax` 不透明遮罩阴影），对滚入 `position: sticky` 顶/底吸顶区的内容按吸顶边界自动 `clip-path` 裁剪（壁纸连贯无色带、零透字重叠，且保护 `position: fixed` 控件、按钮与弹窗）、柔化中性卡片并自动对齐宿主与插件的 `color-scheme`；随右侧栏开关、不透明度与模糊实时联动，并在 `100%` 不透明或停用插件时无损还原。
 
 - **镂空外圈薄环与会话窗口 / 选中会话同步归类**：将输入框（`.surface-composer`）、用户对话框气泡（`.agy-user-bubble-frame`）、侧边跳转预览框与左侧栏会话悬停弹窗统一归入 **「会话窗口」**（`composer*`，兼容历史 `bubble*` 字段），并与左侧栏选中会话（`.agy-sidebar-row[data-selected="true"]`，`selectedRow*`）通过 `syncDialogSurfaces`（默认 `true`）控制可选联动；开启「原版分层级感」时，通过 `mask-composite: exclude` 镂空伪元素仅着色最外层 `3–4px` 薄环带与 `1px` 描边（中心完全镂空不铺在内部卡片下方，消除半透明双重叠加与整框透色问题），并保持选中会话虚拟列表宿主 `[data-sidebar-row-id]` `z-index: 2`（低于 `z-index: 10` 吸顶分组头）且不改变行高与点击命中。
 
