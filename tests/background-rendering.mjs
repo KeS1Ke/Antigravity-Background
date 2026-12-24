@@ -1001,10 +1001,15 @@ try {
     const hostDims = await evaluate('({w:window.innerWidth,h:window.innerHeight})');
     await panel("document.querySelector('[data-mode=fill]').click()");
     await until(() => panel("document.querySelector('#wallpaper-scale').min==='100'&&!document.querySelector('#open-drag-preview').disabled"), 'Drag preview button and scale floor did not initialize');
-    const previewLayoutCheck = await panel("(()=>{const p=document.querySelector('#preview');return{draggable:p.dataset.draggable,hasBadge:Boolean(p.querySelector('.drag-stage-badge')),aspect:p.style.getPropertyValue('--ag-host-aspect').trim()}})()");
+    const previewLayoutCheck = await panel("(()=>{const p=document.querySelector('#preview');const ov=p.querySelector('.sample-overview').getBoundingClientRect();const greet=p.querySelector('.sample-chat b').getBoundingClientRect();const chat=p.querySelector('.sample-chat').getBoundingClientRect();const comp=p.querySelector('.sample-composer').getBoundingClientRect();const bar=p.querySelector('.sample-titlebar').getBoundingClientRect();const leftPct=parseFloat(p.style.getPropertyValue('--ag-host-left'));const rightPct=parseFloat(p.style.getPropertyValue('--ag-host-right'));return{draggable:p.dataset.draggable,hasBadge:Boolean(p.querySelector('.drag-stage-badge')),aspect:p.style.getPropertyValue('--ag-host-aspect').trim(),ovBottom:ov.bottom,greetTop:greet.top,chatBottom:chat.bottom,compTop:comp.top,barHeight:bar.height,leftPct,rightPct}})()");
     assert.equal(previewLayoutCheck.draggable, undefined, 'Inline #preview must not be draggable');
     assert.equal(previewLayoutCheck.hasBadge, false, 'Inline #preview must not show drag badge');
     assert.equal(previewLayoutCheck.aspect, `${hostDims.w} / ${hostDims.h}`, 'Inline #preview aspect ratio must match live host window');
+    assert.ok(previewLayoutCheck.barHeight > 0, 'Preview titlebar must remain visible');
+    assert.ok(previewLayoutCheck.ovBottom <= previewLayoutCheck.greetTop + 0.5, `Overview card (${previewLayoutCheck.ovBottom}) must not overlap chat greeting (${previewLayoutCheck.greetTop})`);
+    assert.ok(previewLayoutCheck.chatBottom <= previewLayoutCheck.compTop + 0.5, `Chat area (${previewLayoutCheck.chatBottom}) must not overlap composer (${previewLayoutCheck.compTop})`);
+    assert.ok(previewLayoutCheck.leftPct === 0 || (previewLayoutCheck.leftPct >= 15 && previewLayoutCheck.leftPct <= 18), `Inline preview leftPct (${previewLayoutCheck.leftPct}) must stay in safe [15,18] range`);
+    assert.ok(previewLayoutCheck.rightPct === 0 || (previewLayoutCheck.rightPct >= 26 && previewLayoutCheck.rightPct <= 36), `Inline preview rightPct (${previewLayoutCheck.rightPct}) must stay in safe [26,36] range`);
     const inlinePoint = await panel("(()=>{const el=document.querySelector('#preview');el.scrollIntoView({block:'center'});const r=el.getBoundingClientRect();return{x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)}})()");
     await panelClient.command('Input.dispatchMouseEvent', { type: 'mouseWheel', x: inlinePoint.x, y: inlinePoint.y, deltaX: 0, deltaY: -120 });
     await panelClient.command('Input.dispatchMouseEvent', { type: 'mouseMoved', x: inlinePoint.x, y: inlinePoint.y });

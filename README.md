@@ -6,7 +6,7 @@
 
 **Windows 版 Antigravity 全窗壁纸与磨砂表面定制插件**
 
-[![Version](https://img.shields.io/badge/version-0.3.19-5b8def?style=flat-square)](plugin.json)
+[![Version](https://img.shields.io/badge/version-0.3.20-5b8def?style=flat-square)](plugin.json)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078d4?style=flat-square)](#安装与入口)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2022-3c873a?style=flat-square)](#安装与入口)
 [![Runtime](https://img.shields.io/badge/runtime-Sidecar%20%2B%20CDP-7b61ff?style=flat-square)](docs/adr/0001-live-preview.md)

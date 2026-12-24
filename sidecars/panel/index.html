@@ -254,15 +254,17 @@
     </footer>
     <template id="sample-window-template">
         <div class="sample-window" aria-hidden="true">
-            <div class="sample-titlebar"><span>Antigravity</span><span>─　□　×</span></div>
+            <div class="sample-titlebar"><span class="sample-brand">Antigravity</span><span class="sample-win-controls"><i>─</i><i>□</i><i>×</i></span></div>
             <div class="sample-workspace">
-                <div class="sample-side" data-preview-surface="leftSidebar"><b>Antigravity</b><span data-i18n="sampleNewChat">＋ 新对话</span><i></i><i></i><i></i><span class="sample-project" data-i18n="sampleProjects">项目</span><div class="sample-side-selected" data-preview-surface="selectedRow"><div class="sample-side-selected-inner"><span data-i18n="sampleActiveChat">当前会话</span></div></div><i></i></div>
+                <div class="sample-side" data-preview-surface="leftSidebar"><span class="sample-new-chat" data-i18n="sampleNewChat">＋ 新对话</span><i></i><i></i><span class="sample-project" data-i18n="sampleProjects">项目</span><div class="sample-side-selected" data-preview-surface="selectedRow"><div class="sample-side-selected-inner"><span data-i18n="sampleActiveChat">当前会话</span></div></div><i></i></div>
                 <div class="sample-main">
-                    <div class="sample-overview" data-preview-surface="overview"><b>Overview</b><span>Review</span><span>Files</span></div>
-                    <div class="sample-chat"><b data-i18n="sampleGreeting">有什么可以帮你？</b><div class="sample-bubble" data-preview-surface="composer"><div class="sample-bubble-inner"><span data-i18n="sampleBubbleText">调整对话框底色</span></div></div><i></i><i></i><i></i></div>
-                    <div class="sample-composer" data-preview-surface="composer"><div class="sample-composer-bar"><span>Temp ▾</span><span>Local ▾</span></div><div class="sample-composer-inner"><span data-i18n="sampleComposerPlaceholder">输入消息…</span><span>＋　 Gemini <em>↑</em></span></div></div>
+                    <div class="sample-main-top">
+                        <div class="sample-overview" data-preview-surface="overview"><b>Overview</b><span>Review · Files</span><i></i></div>
+                    </div>
+                    <div class="sample-chat"><b data-i18n="sampleGreeting">有什么可以帮你？</b><div class="sample-bubble" data-preview-surface="composer"><div class="sample-bubble-inner"><span data-i18n="sampleBubbleText">调整对话框底色</span></div></div><i></i><i></i></div>
+                    <div class="sample-composer" data-preview-surface="composer"><div class="sample-composer-bar"><span>Temp ▾</span><span>Local ▾</span></div><div class="sample-composer-inner"><span class="sample-composer-prompt" data-i18n="sampleComposerPlaceholder">输入消息…</span><span class="sample-composer-foot"><span>＋ Gemini</span><em>↑</em></span></div></div>
                 </div>
-                <div class="sample-panel"><div class="sample-tabs">README.md　＋</div><div class="sample-panel-body" data-preview-surface="sidebar"><b>README.md</b><i></i><i></i><i></i><span>Review</span><span>Open File</span><span>Terminal</span><span>Browser</span></div></div>
+                <div class="sample-panel"><div class="sample-tabs"><span>README.md</span><span>＋</span></div><div class="sample-panel-body" data-preview-surface="sidebar"><b>README.md</b><i></i><i></i><i></i><div class="sample-panel-pills"><span>Review</span><span>Terminal</span></div></div></div>
             </div>
             <div class="wallpaper"></div>
         </div>

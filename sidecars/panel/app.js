@@ -1538,13 +1538,20 @@
             lastMetricsKey = metricsKey;
             const aspect = metrics.width + ' / ' + metrics.height;
             const aspectNum = String(metrics.width / metrics.height);
+            const inlineLeftPct = metrics.leftPct === 0 ? 0 : Math.max(15, Math.min(18, metrics.leftPct));
+            const inlineRightPct = metrics.rightPct === 0 ? 0 : Math.max(26, Math.min(36, metrics.rightPct));
+            const inlineTitlebarPct = Math.max(5.8, Math.min(8, metrics.titlebarPct || 6.2));
+            const inlineTabStripPct = Math.max(6.2, Math.min(8.5, metrics.tabStripPct || 6.8));
+            const dragTitlebarPct = Math.max(4.8, metrics.titlebarPct);
+            const dragTabStripPct = Math.max(5.5, metrics.tabStripPct);
             for (const frame of stages) {
+                const isInline = frame === previewStage;
                 frame.style.setProperty('--ag-host-aspect', aspect);
                 frame.style.setProperty('--ag-host-aspect-num', aspectNum);
-                frame.style.setProperty('--ag-host-titlebar', metrics.titlebarPct + '%');
-                frame.style.setProperty('--ag-host-left', metrics.leftPct + '%');
-                frame.style.setProperty('--ag-host-right', metrics.rightPct + '%');
-                frame.style.setProperty('--ag-host-tab-strip', metrics.tabStripPct + '%');
+                frame.style.setProperty('--ag-host-titlebar', (isInline ? inlineTitlebarPct : dragTitlebarPct) + '%');
+                frame.style.setProperty('--ag-host-left', (isInline ? inlineLeftPct : metrics.leftPct) + '%');
+                frame.style.setProperty('--ag-host-right', (isInline ? inlineRightPct : metrics.rightPct) + '%');
+                frame.style.setProperty('--ag-host-tab-strip', (isInline ? inlineTabStripPct : dragTabStripPct) + '%');
                 stageDimensions.delete(frame);
             }
             stageWidths = stages.map(frame => frame.clientWidth);
