@@ -27,25 +27,27 @@ const PLUGIN_HEARTBEAT_SKIP_MS = 3000;
 const NON_HOST_REPROBE_MS = 15000;
 const ATTACH_RETRY_DELAYS = [80, 120, 200, 350, 600, 1000, 1500];
 const HOST_PROBE_EXPRESSION = '(window === window.top && Boolean(window.electronNative && window.nativeStorage)) ? true : (document.readyState === "complete" ? "SETTLED" : "LOADING")';
-const PLUGIN_EARLY_GUARD_SOURCE =
-    '(() => {' +
-    'if (window === window.top) return;' +
-    'const apply = () => {' +
-    'if (document.documentElement?.dataset?.agUiPanelNative === "true" || window.__antigravityUiPluginSurface) return;' +
-    'if (typeof window.__agUiEarlyGuard === "function") return;' +
-    'try {' +
-    'const s = new CSSStyleSheet();' +
-    's.replaceSync(\'html:not([data-ag-ui-panel-native="true"]),html:not([data-ag-ui-panel-native="true"])>body{background-color:transparent!important;background-image:none!important}\');' +
-    'document.adoptedStyleSheets = [...document.adoptedStyleSheets, s];' +
-    'let timer = 0;' +
-    'const guard = () => { clearTimeout(timer); document.adoptedStyleSheets = document.adoptedStyleSheets.filter(x => x !== s); if (window.__agUiEarlyGuard === guard) delete window.__agUiEarlyGuard; };' +
-    'timer = setTimeout(guard, 3000);' +
-    'window.__agUiEarlyGuard = guard;' +
-    '} catch {}' +
-    '};' +
-    'if (document.documentElement) apply();' +
-    'else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); apply(); } }).observe(document, { childList: true });' +
-    '})();';
+function buildPluginEarlyGuardSource(hostColorScheme = 'dark') {
+    const scheme = hostColorScheme === 'light' ? 'light' : 'dark';
+    return '(() => {' +
+        'if (window === window.top) return;' +
+        'const apply = () => {' +
+        'if (document.documentElement?.dataset?.agUiPanelNative === "true" || window.__antigravityUiPluginSurface) return;' +
+        'if (typeof window.__agUiEarlyGuard === "function") return;' +
+        'try {' +
+        'const s = new CSSStyleSheet();' +
+        `s.replaceSync('html:not([data-ag-ui-panel-native="true"]){color-scheme:${scheme}!important;background-color:transparent!important;background-image:none!important}html:not([data-ag-ui-panel-native="true"])>body{background-color:transparent!important;background-image:none!important}');` +
+        'document.adoptedStyleSheets = [...document.adoptedStyleSheets, s];' +
+        'let timer = 0;' +
+        'const guard = () => { clearTimeout(timer); document.adoptedStyleSheets = document.adoptedStyleSheets.filter(x => x !== s); if (window.__agUiEarlyGuard === guard) delete window.__agUiEarlyGuard; };' +
+        'timer = setTimeout(guard, 3000);' +
+        'window.__agUiEarlyGuard = guard;' +
+        '} catch {}' +
+        '};' +
+        'if (document.documentElement) apply();' +
+        'else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); apply(); } }).observe(document, { childList: true });' +
+        '})();';
+}
 const COLLECT_PLUGIN_SLOTS_RAW =
     'const rightBody = document.querySelector(\'[data-side-panel-body]:not([data-has-browser-hole="true"])\');' +
     'const rawEntries = [];' +
@@ -272,6 +274,8 @@ export class Connection {
         this.lastPluginDisabledAt = 0;
         this.lastPluginSlotScan = null;
         this.earlyScriptId = '';
+        this.earlyScriptScheme = '';
+        this.schemeBindingRegistered = false;
         this.eventListeners = new Set();
         this.onClose = null;
         this.attachedIframeSessions = new Map();
@@ -540,6 +544,8 @@ class FlattenedSession {
         this.lastPluginColorScheme = null;
         this.lastPluginDisabledAt = 0;
         this.earlyScriptId = '';
+        this.earlyScriptScheme = '';
+        this.schemeBindingRegistered = false;
     }
 
     get readyState() {
@@ -1211,13 +1217,17 @@ export class WallpaperRuntime {
         }
     }
 
-    async ensureEarlyGuard(connection) {
-        if (!connection || connection.earlyScriptId) return;
+    async ensureEarlyGuard(connection, hostColorScheme = 'dark') {
+        const scheme = hostColorScheme === 'light' ? 'light' : 'dark';
+        if (!connection) return;
+        if (connection.earlyScriptId && connection.earlyScriptScheme === scheme) return;
+        if (connection.earlyScriptId) await this.removeEarlyGuard(connection);
         const res = await connection.command('Page.addScriptToEvaluateOnNewDocument', {
-            source: PLUGIN_EARLY_GUARD_SOURCE,
+            source: buildPluginEarlyGuardSource(scheme),
         }).catch(() => null);
         if (res?.identifier && connection.readyState === 1) {
             connection.earlyScriptId = res.identifier;
+            connection.earlyScriptScheme = scheme;
         }
     }
 
@@ -1225,7 +1235,35 @@ export class WallpaperRuntime {
         if (!connection?.earlyScriptId) return;
         const identifier = connection.earlyScriptId;
         connection.earlyScriptId = '';
+        connection.earlyScriptScheme = '';
         await connection.command('Page.removeScriptToEvaluateOnNewDocument', { identifier }).catch(() => {});
+    }
+
+    async ensurePluginSchemeBinding(connection, hostConn, targetId) {
+        if (!connection || connection.schemeBindingRegistered) return;
+        connection.schemeBindingRegistered = true;
+        if (!(connection instanceof FlattenedSession)) {
+            connection.onEvent(msg => {
+                if (msg?.method === 'Runtime.bindingCalled' && msg.params?.name === '__agUiPluginScheme') {
+                    this.handlePluginSchemeChange(hostConn, targetId, msg.params.payload);
+                }
+            });
+        }
+        await connection.command('Runtime.addBinding', { name: '__agUiPluginScheme' }).catch(() => {
+            connection.schemeBindingRegistered = false;
+        });
+    }
+
+    handlePluginSchemeChange(hostConn, targetId, rawScheme) {
+        if (this.stopped || !hostConn || hostConn.readyState !== 1 || !targetId) return;
+        if (!hostConn.rightPanelFrameIds.has(targetId)) return;
+        const nextScheme = (rawScheme === 'dark' || rawScheme === 'light') ? rawScheme : '';
+        if (!nextScheme) return;
+        const pluginConn = this.pluginConnections.get(targetId);
+        if (pluginConn) pluginConn.lastPluginColorScheme = nextScheme;
+        const hostColorScheme = hostConn.hostColorScheme === 'light' ? 'light' : 'dark';
+        const desiredScheme = nextScheme !== hostColorScheme ? nextScheme : '';
+        void this.syncHostIframeSchemes(hostConn, [[targetId, desiredScheme]]).catch(() => {});
     }
 
     cleanupHostSessions(hostKey, hostConn) {
@@ -1364,8 +1402,13 @@ export class WallpaperRuntime {
             return;
         }
 
-        if (method === 'Runtime.bindingCalled' && params.name === '__agUiHostSignal') {
-            this.scheduleQuickPluginSync(hostKey);
+        if (method === 'Runtime.bindingCalled') {
+            if (params.name === '__agUiHostSignal' && !msg.sessionId) {
+                this.scheduleQuickPluginSync(hostKey);
+            } else if (params.name === '__agUiPluginScheme' && msg.sessionId) {
+                const targetId = hostConn.attachedIframeBySessionId.get(msg.sessionId);
+                if (targetId) this.handlePluginSchemeChange(hostConn, targetId, params.payload);
+            }
         }
     }
 
@@ -1532,10 +1575,11 @@ export class WallpaperRuntime {
                         }
                         this.pluginConnections.set(target.id, pluginConn);
                     }
-                    if (!pluginConn.earlyScriptId) {
-                        await this.ensureEarlyGuard(pluginConn);
-                        if (this.stopped) return;
-                    }
+                    await Promise.all([
+                        this.ensureEarlyGuard(pluginConn, hostColorScheme),
+                        this.ensurePluginSchemeBinding(pluginConn, hostConn, target.id),
+                    ]);
+                    if (this.stopped) return;
                     const outcome = await this.evaluatePluginPanel(pluginConn, pluginPayload);
                     if (this.stopped) return;
                     if (outcome?.value === 'NATIVE') {

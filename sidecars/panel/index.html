@@ -49,7 +49,7 @@
                 <span id="empty" data-i18n="emptyHint">选择图片或拖放到这里</span>
             </div>
             <div class="image-summary">
-                <span id="image-thumbnail"></span>
+                <button id="image-thumbnail" type="button" class="image-thumbnail-btn" title="点击查看大图" aria-label="点击查看大图" data-i18n-title="viewFullImage" data-i18n-aria="viewFullImage" disabled></button>
                 <div><strong data-i18n="currentImage">当前图片</strong><span id="image-info">PNG / JPG / WebP</span></div>
             </div>
             <div class="image-actions">
@@ -282,6 +282,23 @@
             </div>
             <div id="drag-preview-stage" class="preview drag-stage" role="application" tabindex="0" aria-label="可拖拽壁纸预览画布，可用方向键微调位置、加减键缩放" data-i18n-aria="dragStageAria">
                 <span class="drag-stage-badge" data-i18n="dragStageBadge">拖拽/方向键移动 · 滚轮/+/- 缩放</span>
+            </div>
+        </div>
+    </div>
+    <div id="image-lightbox-modal" class="drag-modal" role="dialog" aria-modal="true" aria-labelledby="image-lightbox-title" hidden>
+        <div class="drag-modal-card image-lightbox-card">
+            <div class="drag-modal-header">
+                <div>
+                    <h2 id="image-lightbox-title" data-i18n="imageLightboxTitle">当前图片</h2>
+                    <p id="image-lightbox-meta" class="subtitle"></p>
+                </div>
+                <div class="drag-modal-actions">
+                    <button id="image-lightbox-zoom" type="button" class="text-button" data-i18n="lightboxActualSize">1:1 原图</button>
+                    <button id="close-image-lightbox" type="button" class="primary" data-i18n="close">关闭</button>
+                </div>
+            </div>
+            <div id="image-lightbox-stage" class="image-lightbox-stage" data-zoom="fit">
+                <img id="image-lightbox-img" alt="">
             </div>
         </div>
     </div>

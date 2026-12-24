@@ -1076,6 +1076,29 @@ try {
     await panel("document.querySelector('#open-drag-preview').click();document.querySelector('#drag-preview-modal').click()");
     assert.equal(await panel("document.querySelector('#drag-preview-modal').hidden"), true);
 
+    // Current-image thumbnail opens crisp full-resolution lightbox modal with 1:1 / Fit toggle
+    await panel("document.querySelector('#image-thumbnail').click()");
+    await until(() => panel("!document.querySelector('#image-lightbox-modal').hidden && document.querySelector('#image-lightbox-img').naturalWidth > 0"), 'Current image lightbox did not open');
+    const lightboxState = await panel(`(() => ({
+        zoom: document.querySelector('#image-lightbox-stage').dataset.zoom,
+        zoomLabel: document.querySelector('#image-lightbox-zoom').textContent.trim(),
+        meta: document.querySelector('#image-lightbox-meta').textContent.trim(),
+        info: document.querySelector('#image-info').textContent.trim(),
+        srcMatches: document.querySelector('#image-lightbox-img').getAttribute('src')?.startsWith('data:image/'),
+    }))()`);
+    assert.equal(lightboxState.zoom, 'fit');
+    assert.equal(lightboxState.zoomLabel, '1:1 原图');
+    assert.equal(lightboxState.meta, lightboxState.info);
+    assert.equal(lightboxState.srcMatches, true);
+    await panel("document.querySelector('#image-lightbox-zoom').click()");
+    assert.equal(await panel("document.querySelector('#image-lightbox-stage').dataset.zoom"), 'actual');
+    assert.equal(await panel("document.querySelector('#image-lightbox-zoom').textContent.trim()"), '适应窗口');
+    await panel("document.querySelector('#image-lightbox-img').click()");
+    assert.equal(await panel("document.querySelector('#image-lightbox-stage').dataset.zoom"), 'fit');
+    await panel("window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
+    assert.equal(await panel("document.querySelector('#image-lightbox-modal').hidden"), true);
+    assert.equal(await panel("document.activeElement.id"), 'image-thumbnail');
+
     await panel(`(() => {
         document.querySelector('[data-mode="tile"]').click();
         document.querySelector('#open-drag-preview').click();
@@ -4144,7 +4167,11 @@ try {
             return;
         }
         if (req.url === '/swarm-lazy') {
-            res.end(`<!doctype html><html style="color-scheme:dark;--sw-bg:rgb(60,59,59)"><head><style>
+            // Reproduces real Swarm CSS: :root defaults to color-scheme: light while --sw-bg is already dark (#3c3b3b)
+            res.end(`<!doctype html><html><head><style>
+                :root{color-scheme:light;--sw-bg:rgb(60,59,59)}
+                :root[data-theme="dark"]{color-scheme:dark;--sw-bg:rgb(60,59,59)}
+                :root[data-theme="light"]{color-scheme:light;--sw-bg:rgb(247,247,248)}
                 html,body{margin:0;background:var(--sw-bg);color:#fff}
                 .board{display:flex;flex-direction:column}
                 .header{position:sticky;top:0;z-index:10;height:44px;background:var(--sw-bg);box-sizing:border-box;padding:10px}
@@ -4543,6 +4570,18 @@ try {
             await until(() => evalOn(lazySwarmClient, 'document.documentElement?.getAttribute("data-ag-ui-panel-active") === "true" && getComputedStyle(document.querySelector(".header")).backgroundColor === "rgba(0, 0, 0, 0)"', 'auto-attached lazy swarm'), 'Lazy swarm iframe was not adapted automatically via event-driven CDP attach');
             const lazyElapsedMs = Date.now() - lazyStartAt;
             assert.ok(lazyElapsedMs < 1500, `Event-driven attach should beat 1500ms polling (took ${lazyElapsedMs}ms)`);
+
+            // Verify dark canvas with default :root { color-scheme: light } aligns to dark (no #121212 mismatch!)
+            const initialSchemeCheck = await evalOn(lazySwarmClient, 'getComputedStyle(document.documentElement).colorScheme', 'swarm initial scheme');
+            assert.equal(initialSchemeCheck, 'dark', 'Dark canvas plugin defaulting to color-scheme: light must align root to dark');
+            const hostSwarmScheme = await evalOn(pluginHostClient, 'document.querySelector("#lazy-swarm-iframe").getAttribute("data-ag-ui-iframe-scheme")', 'host swarm scheme');
+            assert.equal(hostSwarmScheme, null, 'Host iframe must stay aligned with dark scheme without stamping light mismatch');
+
+            // Verify dynamic theme flip inside OOPIF pushes host iframe color-scheme immediately via __agUiPluginScheme (no 3s wait!)
+            await evalOn(lazySwarmClient, 'document.documentElement.dataset.theme = "light"', 'flip swarm to light');
+            await until(() => evalOn(pluginHostClient, 'document.querySelector("#lazy-swarm-iframe").getAttribute("data-ag-ui-iframe-scheme") === "light"', 'host iframe flipped to light'), 'Dynamic OOPIF theme flip to light did not sync host iframe scheme immediately');
+            await evalOn(lazySwarmClient, 'document.documentElement.dataset.theme = "dark"', 'flip swarm back to dark');
+            await until(() => evalOn(pluginHostClient, 'document.querySelector("#lazy-swarm-iframe").getAttribute("data-ag-ui-iframe-scheme") === null', 'host iframe flipped back to dark'), 'Dynamic OOPIF theme flip back to dark did not clear host iframe light scheme immediately');
 
             // Verify stacked sticky headers stay transparent & scroll clips #feed cleanly behind header+toolbar without clipping fixed #jump-latest
             const beforeScroll = await evalOn(lazySwarmClient, `(() => ({

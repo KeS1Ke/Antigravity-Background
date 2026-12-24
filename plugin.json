@@ -2,6 +2,6 @@
   "name": "antigravity-ui",
   "display_name": "Antigravity Background",
   "description": "自定义整窗壁纸、侧栏、会话浮层与单色图标。自适应双栏设置面板支持实时预览、拖放换图与精确调参。",
-  "version": "0.3.18",
+  "version": "0.3.19",
   "logo": "assets/logo.png"
 }

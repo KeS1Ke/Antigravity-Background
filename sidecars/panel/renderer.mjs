@@ -3,7 +3,7 @@
 export function installWallpaper(payload = {}) {
     // v18 checks this protocol version before honoring another owner's lease.
     const version = 18;
-    const revision = 47;
+    const revision = 48;
 
     // -------------------------------------------------------------------------
     // Section 1: Pure helpers (kept inside installWallpaper so toString() CDP
@@ -1647,6 +1647,7 @@ export function installWallpaper(payload = {}) {
                 const stripEl = document.querySelector('[data-side-panel-strip]');
                 const strip = stripEl?.getBoundingClientRect();
                 syncLayoutObservers([insetEl, sheetEl, firstSplitChild, sidePaneEl, stripEl]);
+                observePluginSlotHosts();
                 const measured = computeLayoutMetrics({
                     width: w,
                     height: h,
@@ -2092,7 +2093,7 @@ export const buildBrandingCss = exportedHelpers.buildBrandingCss;
 // installPluginPanelSurface.toString() can be evaluated directly inside OOPIFs.
 export function installPluginPanelSurface(payload = {}) {
     const version = 18;
-    const revision = 47;
+    const revision = 48;
 
     const shouldIgnoreLease = (active, incoming) => {
         if (!active) return false;
@@ -2342,6 +2343,7 @@ export function installPluginPanelSurface(payload = {}) {
         let primaryCanvas = null;
         let effectiveColorScheme = hostColorScheme === 'light' ? 'light' : 'dark';
         let forceRootScheme = false;
+        let reportedColorScheme = null;
         let currentAlpha = rawAlpha;
         let currentBlur = rawBlur;
         let currentHostScheme = hostColorScheme === 'light' ? 'light' : 'dark';
@@ -2720,7 +2722,7 @@ export function installPluginPanelSurface(payload = {}) {
                 `--ag-ui-sidebar-alpha:${metrics.alpha}%;` +
                 `--ag-ui-sidebar-blur:${metrics.blur}px;` +
                 `--ag-ui-card-alpha:${metrics.cardAlpha}%;` +
-                (forceRootScheme ? `color-scheme:${effectiveColorScheme};` : '') +
+                (forceRootScheme ? `color-scheme:${effectiveColorScheme} !important;` : '') +
                 `}` +
                 `html[data-ag-ui-panel-active="true"],html[data-ag-ui-panel-active="true"] > body { background-color:transparent !important;background-image:none !important; }` +
                 `html[data-ag-ui-panel-active="true"] [data-ag-ui-surface="canvas"][data-ag-ui-surface="canvas"] { background-color:transparent !important; }` +
@@ -2788,14 +2790,15 @@ export function installPluginPanelSurface(payload = {}) {
             }
 
             const rawScheme = (htmlCs.colorScheme || '').trim().toLowerCase();
-            if (rawScheme === 'dark' || rawScheme === 'light') {
+            const canvasScheme = primaryCanvas ? (luminance(primaryCanvas) < 0.5 ? 'dark' : 'light') : null;
+            if (canvasScheme && (rawScheme === 'dark' || rawScheme === 'light') && rawScheme !== canvasScheme) {
+                effectiveColorScheme = canvasScheme;
+                forceRootScheme = true;
+            } else if (rawScheme === 'dark' || rawScheme === 'light') {
                 effectiveColorScheme = rawScheme;
                 forceRootScheme = false;
             } else {
-                const inferred = primaryCanvas
-                    ? (luminance(primaryCanvas) < 0.5 ? 'dark' : 'light')
-                    : currentHostScheme;
-                effectiveColorScheme = inferred;
+                effectiveColorScheme = canvasScheme || currentHostScheme;
                 forceRootScheme = rawScheme === 'normal' || rawScheme === '';
             }
 
@@ -2816,6 +2819,12 @@ export function installPluginPanelSurface(payload = {}) {
             sheet.disabled = false;
             if (stickyElements.size > 0) syncStickyOcclusion();
             state.colorScheme = effectiveColorScheme;
+            if (reportedColorScheme !== effectiveColorScheme) {
+                reportedColorScheme = effectiveColorScheme;
+                if (typeof window.__agUiPluginScheme === 'function') {
+                    try { window.__agUiPluginScheme(effectiveColorScheme); } catch {}
+                }
+            }
             state.diagnostics.scans++;
             lastRootThemeSig = computeRootThemeSig();
             domObserver.takeRecords();

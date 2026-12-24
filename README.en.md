@@ -6,7 +6,7 @@
 
 **Full-Window Wallpaper & Frosted Glass Surface Customization Plugin for Antigravity on Windows**
 
-[![Version](https://img.shields.io/badge/version-0.3.18-5b8def?style=flat-square)](plugin.json)
+[![Version](https://img.shields.io/badge/version-0.3.19-5b8def?style=flat-square)](plugin.json)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078d4?style=flat-square)](#installation--entry-points)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2022-3c873a?style=flat-square)](#installation--entry-points)
 [![Runtime](https://img.shields.io/badge/runtime-Sidecar%20%2B%20CDP-7b61ff?style=flat-square)](docs/adr/0001-live-preview.md)
@@ -70,7 +70,7 @@ Below 720 px the preview moves above the controls. Below 480 px the toolbar and 
 | **4 Top-Level Categories & Preview Linkage** | Responsive live window preview paired with 4 evenly distributed top-level tabs (**Wallpaper / Sidebars / Conversation Surfaces / Personalize**); hovering/focusing a section highlights its region in the preview, and clicking a preview region jumps straight to that category and section | Zero overflow on narrow sidebars (with horizontal scroll fallback on ultra-narrow viewports); tracks embedded right-panel opacity seamlessly |
 | **Wallpaper & Layout** | Supports local **PNG / JPG / WebP** images (auto-resized up to `2560px` on the longest edge with alpha preserved) and **Fill / Stretch / Fit / Tile** modes | Fill · Stretch · Fit (default) · Tile |
 | **Fine-Grained Controls** | Horizontal position (`0–100%`), vertical position (`0–100%`), scale (`20–220%`), blur (`0–30 px`), opacity (`0–100%`), brightness (`30–140%`), left fade (`0–95%`) | Responsive container-query sizing (`cqw` / `cqh`) keeps framing consistent across monitors, DPI changes, and fullscreen/windowed resizing; live preview on every input |
-| **Interactive Drag Modal** | Persistent preview renders a 1:1 miniature of the real Antigravity window (clickable to jump to sections without accidental drag); clicking the expand icon or Drag Adjust below the preview opens a modal canvas for drag panning and scroll-wheel zooming | Non-tile modes enforce a `100%` effective scale floor and clamp panning to available overflow so edges never expose blank gaps |
+| **Interactive Drag Modal & Full-Size Viewer** | Persistent preview renders a 1:1 miniature of the real Antigravity window (clickable to jump to sections without accidental drag); clicking the expand icon or Drag Adjust opens a modal canvas for drag panning and scroll-wheel zooming; clicking the **Current Image** thumbnail opens a crisp full-resolution lightbox viewer with **Fit Window / 1:1 Actual** toggle | Non-tile modes enforce a `100%` effective scale floor and clamp panning to available overflow so edges never expose blank gaps |
 | **Left Sidebar Surface** | Independent toggle for surface fill, opacity (`0–100%`), and backdrop blur (`0–30 px`) | Single flat glass layer covering the docked/peek/drawer sidebar, clearing nested sticky `.bg-sidebar` blocks and top inner shadow seams |
 | **Right Panel Surface** | Independent toggle for surface fill, opacity (`0–100%`), and backdrop blur (`0–30 px`) | Covers `[data-side-panel-body]` cleanly (including `[data-testid="tab-file-tree-sidebar"]`, subagent/terminal sidebars, and right-panel `[data-testid="more-actions-overflow"]` menus; compatible with `[data-has-browser-hole]`) and automatically adapts third-party cross-origin Sidecar UI & MCP App OOPIF panels inside the right sidebar |
 | **Conversation Window / Selected Row** | Grouped under **Conversation Surfaces** with native layered depth, fill toggle, outer/inner hex colors, opacity, and blur; when synced (default), Selected Sidebar Row collapses into a compact bar with an **Adjust Independently** button, and when unsynced expands with a **Sync to Conversation Window** action | In layered mode, the outer color renders exclusively as a hollow `3–4px` outer ring + `1px` border (`mask-composite: exclude`) without tinting the inner card; tweak independently or keep synced |
@@ -139,7 +139,7 @@ This plugin includes reversible dual-layer persistence ([`plugin/persistence.cjs
 
 ## Native UI & Compatibility Fixes
 
-To prevent the full-window wallpaper layer (`z-index: 1000`) and translucent surfaces from interfering with native UI controls, the renderer (`version = 18 / revision = 47`) includes targeted adaptations:
+To prevent the full-window wallpaper layer (`z-index: 1000`) and translucent surfaces from interfering with native UI controls, the renderer (`version = 18 / revision = 48`) includes targeted adaptations:
 
 - **Zero-Overlap Left-Sidebar Sticky Header & Bottom-Shelf Scroll Clipping**: Because nested `.bg-sidebar` wrappers stay transparent for uninterrupted wallpaper pass-through, `computeSidebarItemClip` incrementally applies `clip-path` only to items actively crossing beneath sticky section headers (such as `Projects`) or `[data-testid="bottom-sticky-shelves"]` in `[data-testid="conversation-list-sidebar"]` and `.sticky.bg-sidebar` containers—preserving zero Backdrop Root overhead on unclipped rows, smoothly clipping an outgoing sticky header as a higher-`z-index` section header pushes it out, preventing visual and pointer overlap, and restoring cleanly on dispose.
 

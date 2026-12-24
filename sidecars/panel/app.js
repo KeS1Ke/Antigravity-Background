@@ -142,6 +142,11 @@
             previewAria: 'Antigravity 完整窗口外观示意预览：顶部栏、左侧导航、聊天区、会话窗口、Overview 面板与右侧栏，点击区域可跳转对应设置',
             emptyHint: '选择图片或拖放到这里',
             currentImage: '当前图片',
+            viewFullImage: '点击查看清晰大图',
+            imageLightboxTitle: '当前图片大图',
+            lightboxActualSize: '1:1 原图',
+            lightboxFitWindow: '适应窗口',
+            lightboxImageAlt: '当前壁纸高清大图',
             chooseImage: '选择图片',
             changeImage: '更换图片',
             imageReading: '正在读取…',
@@ -353,6 +358,11 @@
             previewAria: 'Antigravity full-window preview: titlebar, left sidebar, chat area, conversation window, Overview panel, and right sidebar. Click a region to jump to its settings.',
             emptyHint: 'Choose or drop an image here',
             currentImage: 'Current Image',
+            viewFullImage: 'Click to view full-size image',
+            imageLightboxTitle: 'Current Wallpaper',
+            lightboxActualSize: '1:1 Actual',
+            lightboxFitWindow: 'Fit Window',
+            lightboxImageAlt: 'Full-resolution current wallpaper',
             chooseImage: 'Choose Image',
             changeImage: 'Change Image',
             imageReading: 'Loading…',
@@ -715,6 +725,12 @@
     const dragPreviewMask = find('#drag-preview-mask');
     const dragPreviewReset = find('#drag-preview-reset');
     const dragPreviewMeta = find('#drag-preview-meta');
+    const imageLightboxModal = find('#image-lightbox-modal');
+    const imageLightboxStage = find('#image-lightbox-stage');
+    const imageLightboxImg = find('#image-lightbox-img');
+    const imageLightboxMeta = find('#image-lightbox-meta');
+    const imageLightboxZoomBtn = find('#image-lightbox-zoom');
+    const closeImageLightboxBtn = find('#close-image-lightbox');
     const selectedRowSyncedBar = find('#selected-row-synced-bar');
     const selectedRowIndependent = find('#selected-row-independent');
     const selectedRowUnsyncBtn = find('#selected-row-unsync');
@@ -984,6 +1000,12 @@
             }
         }
         if (iconLibraryLoaded) renderIconLibrary();
+        if (imageLightboxImg) imageLightboxImg.alt = t('lightboxImageAlt');
+        if (imageLightboxZoomBtn && imageLightboxStage) {
+            imageLightboxZoomBtn.textContent = imageLightboxStage.dataset.zoom === 'actual'
+                ? t('lightboxFitWindow')
+                : t('lightboxActualSize');
+        }
         updateController?.refreshLocale?.();
     }
 
@@ -1388,6 +1410,7 @@
             document.documentElement.style.setProperty('--ag-ui-sidebar-alpha', sidebarAlpha + '%');
         }
         imageInput.disabled = actionLocked;
+        imageThumbnail.disabled = !settings.image || brokenPreviewImage === settings.image;
         removeBtn.disabled = actionLocked || !settings.image;
         appLogoInput.disabled = actionLocked;
         appLogoRemoveBtn.disabled = actionLocked || !settings.appLogoImage;
@@ -1421,6 +1444,14 @@
         dragPreviewReset.disabled = locked;
         dragPreviewMask.disabled = locked;
         if (!dragModal.hidden && (!settings.enabled || !settings.image)) closeModal();
+        if (!imageLightboxModal.hidden) {
+            if (!settings.image || brokenPreviewImage === settings.image) {
+                closeImageLightbox();
+            } else {
+                if (imageLightboxImg.getAttribute('src') !== settings.image) imageLightboxImg.src = settings.image;
+                imageLightboxMeta.textContent = imageInfo.textContent;
+            }
+        }
         retryLoad.hidden = ready || !initFailed;
         retryLoad.disabled = syncInFlight;
         repairLaunch.hidden = !missingDebugPort;
@@ -1474,6 +1505,7 @@
                             (captured.endsWith('==') ? 2 : captured.endsWith('=') ? 1 : 0);
                         const size = bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
                         imageInfo.textContent = naturalWidth + ' × ' + naturalHeight + ' · ' + (format === 'WEBP' ? 'WebP' : format) + ' · ' + size;
+                        if (!imageLightboxModal.hidden) imageLightboxMeta.textContent = imageInfo.textContent;
                         if (naturalWidth > 0 && naturalHeight > 0) {
                             const aspect = String(Number((naturalWidth / naturalHeight).toFixed(6)));
                             for (const frame of stages) frame.style.setProperty('--ag-ui-image-aspect', aspect);
@@ -2045,9 +2077,53 @@
     // --- Modal Coordination & Drag Preview Modal ---
 
     function syncModalInert() {
-        const hasOpenModal = !dragModal.hidden || updateController.isOpen();
+        const hasOpenModal = !dragModal.hidden || !imageLightboxModal.hidden || updateController.isOpen();
         for (const region of pageRegions) region.inert = hasOpenModal;
     }
+
+    function setLightboxZoom(mode) {
+        const next = mode === 'actual' ? 'actual' : 'fit';
+        imageLightboxStage.dataset.zoom = next;
+        imageLightboxZoomBtn.textContent = next === 'actual' ? t('lightboxFitWindow') : t('lightboxActualSize');
+        if (next === 'fit') {
+            imageLightboxStage.scrollTop = 0;
+            imageLightboxStage.scrollLeft = 0;
+        }
+    }
+
+    function closeImageLightbox(shouldRestoreFocus = true) {
+        if (imageLightboxModal.hidden) return;
+        const restoreFocus = shouldRestoreFocus && imageLightboxModal.contains(document.activeElement);
+        imageLightboxModal.hidden = true;
+        setLightboxZoom('fit');
+        syncModalInert();
+        if (restoreFocus && !imageThumbnail.disabled) imageThumbnail.focus();
+    }
+
+    function openImageLightbox() {
+        if (!settings.image || brokenPreviewImage === settings.image || !imageLightboxModal.hidden) return;
+        closeModal(false);
+        updateController.close(false);
+        imageLightboxImg.src = settings.image;
+        imageLightboxImg.alt = t('lightboxImageAlt');
+        imageLightboxMeta.textContent = imageInfo.textContent;
+        setLightboxZoom('fit');
+        imageLightboxModal.hidden = false;
+        syncModalInert();
+        closeImageLightboxBtn.focus();
+    }
+
+    imageThumbnail.addEventListener('click', openImageLightbox);
+    closeImageLightboxBtn.addEventListener('click', () => closeImageLightbox());
+    imageLightboxModal.addEventListener('click', event => {
+        if (event.target === imageLightboxModal) closeImageLightbox();
+    });
+    imageLightboxZoomBtn.addEventListener('click', () => {
+        setLightboxZoom(imageLightboxStage.dataset.zoom === 'actual' ? 'fit' : 'actual');
+    });
+    imageLightboxImg.addEventListener('click', () => {
+        setLightboxZoom(imageLightboxStage.dataset.zoom === 'actual' ? 'fit' : 'actual');
+    });
 
     function closeModal(shouldRestoreFocus = true) {
         if (dragModal.hidden) return;
@@ -2177,6 +2253,7 @@
     function openDragPreviewModal(triggerBtn) {
         if (!canOpenDragPreview() || !dragModal.hidden) return;
         lastDragPreviewTrigger = triggerBtn;
+        closeImageLightbox(false);
         updateController.close(false);
         ensureStageHydrated(dragStage);
         dragModal.hidden = false;
@@ -2580,13 +2657,14 @@
     }
 
     const updateController = createUpdateController({
-        onBeforeOpen: () => closeModal(false),
+        onBeforeOpen: () => { closeModal(false); closeImageLightbox(false); },
         onModalStateChange: syncModalInert,
     });
 
     window.addEventListener('keydown', event => {
         if (event.key !== 'Escape') return;
         if (!dragModal.hidden) closeModal();
+        else if (!imageLightboxModal.hidden) closeImageLightbox();
         else if (updateController.isOpen()) updateController.close();
     });
     window.addEventListener('pagehide', () => {
