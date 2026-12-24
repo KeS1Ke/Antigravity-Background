@@ -125,6 +125,501 @@
     ];
     const WALLPAPER_POSITION_KEYS = new Set(['x', 'y', 'scale']);
 
+    // --- Internationalization (zh-CN / en) ---
+
+    const I18N = {
+        'zh-CN': {
+            headerTitle: '背景设置',
+            openGithubRepo: '打开 GitHub 仓库',
+            switchLangBtn: 'EN',
+            switchLangTitle: '切换为 English',
+            checkUpdate: '检查更新',
+            checkUpdateTitle: '检查 GitHub 仓库更新',
+            enableBackgroundAria: '启用背景',
+            enableLabel: '启用',
+            livePreviewHeading: '实时预览',
+            expandPreview: '放大预览',
+            previewAria: 'Antigravity 完整窗口外观示意预览：顶部栏、左侧导航、聊天区、会话窗口、Overview 面板与右侧栏，点击区域可跳转对应设置',
+            emptyHint: '选择图片或拖放到这里',
+            currentImage: '当前图片',
+            chooseImage: '选择图片',
+            changeImage: '更换图片',
+            imageReading: '正在读取…',
+            imageDecodeFailedShort: '无法读取图片',
+            imageDecodeFailedMsg: '背景图片无法解码，请重新选择图片。',
+            remove: '移除',
+            dragAdjust: '拖拽调整',
+            settingsCategories: '设置分类',
+            scrollLeft: '向左滚动分类',
+            scrollRight: '向右滚动分类',
+            tabWallpaper: '壁纸',
+            tabSidebars: '侧栏',
+            tabSurfaces: '会话浮层',
+            tabPersonalize: '个性化',
+            layoutModeTitle: '布局模式',
+            imageLayoutAria: '图片布局',
+            modeFill: '填充',
+            modeStretch: '拉伸',
+            modeFit: '适应',
+            modeTile: '平铺',
+            positionFramingTitle: '位置与构图',
+            resetParams: '重置参数',
+            visualEffectsTitle: '画面效果',
+            leftSidebarTitle: '左侧边栏',
+            rightSidebarTitle: '右侧面板',
+            rightSidebarHint: '含第三方插件面板与本设置页',
+            showBackgroundFill: '显示底色',
+            conversationWindowTitle: '会话窗口',
+            conversationWindowHint: '输入框 · 对话框 · 侧边跳转与悬停预览框',
+            layeredDepth: '原版分层级感',
+            syncSelectedRowToggle: '同时应用于左侧栏选中会话',
+            outerColor: '外圈颜色',
+            innerColor: '内部颜色',
+            colorDefault: '默认',
+            selectedRowTitle: '左侧栏选中会话',
+            syncedWithComposerBadge: '已与会话窗口同步',
+            adjustIndependently: '独立调整',
+            syncToComposer: '同步至会话窗口',
+            overviewTitle: 'Overview 与菜单',
+            overviewHint: 'Overview 面板 · 顶部应用与更多菜单',
+            appLogoTitle: '左上角标题栏图标',
+            appLogoHint: '自动转单色透明，固定 100% 不透明度',
+            appLogoPreviewAria: '左上角图标预览',
+            chooseIcon: '选择图标',
+            restoreDefault: '恢复默认',
+            homeLogoTitle: '欢迎页中央图标',
+            homeLogoPreviewAria: '欢迎页中央图标预览',
+            copyAppLogo: '同步左上角',
+            hideHomeLogo: '隐藏中央图标',
+            keepHomeLogoMask: '保留底部渐隐水印',
+            iconLibraryTitle: '已存图标库',
+            refresh: '刷新',
+            iconLibraryRefreshTitle: '重新扫描 data/icons/ 目录',
+            iconLibraryGridAria: '已存个性化图标列表',
+            iconLibraryEmpty: '上传图标后会自动保存到 icons/ 文件夹，也可直接放入 PNG / JPG / WebP 文件后点击刷新。',
+            iconLibraryPathPrefix: '存放位置：',
+            iconLibraryDeleteTitle: '从图标库删除',
+            iconLibraryDeleteAria: '删除 {name}',
+            iconLibraryUseApp: '左上角',
+            iconLibraryUseHome: '中央',
+            iconReadFailedAlt: '图标读取失败',
+            panelAppearanceTitle: '设置页外观',
+            panelThemeLabel: '设置页主题',
+            themeSystem: '跟随应用',
+            themeDark: '深色',
+            themeLight: '浅色',
+            panelLanguageLabel: '界面语言',
+            retry: '重试',
+            repairShortcuts: '修复快捷方式',
+            discard: '还原',
+            discardTitle: '放弃未保存的实时预览并恢复已保存设置',
+            save: '保存设置',
+            sampleNewChat: '＋ 新对话',
+            sampleProjects: '项目',
+            sampleActiveChat: '当前会话',
+            sampleGreeting: '有什么可以帮你？',
+            sampleBubbleText: '调整对话框底色',
+            sampleComposerPlaceholder: '输入消息…',
+            dragModalAria: '背景拖拽调整预览',
+            dragModalTitle: '拖拽调整背景',
+            dragModalShowUi: '显示界面',
+            dragModalReset: '重置位置',
+            done: '完成',
+            dragStageAria: '可拖拽壁纸预览画布，可用方向键微调位置、加减键缩放',
+            dragStageBadge: '拖拽/方向键移动 · 滚轮/+/- 缩放',
+            dragMetaBase: '水平 {x}% · 垂直 {y}% · 缩放 {scale}%',
+            dragMetaTileHint: ' · 滚轮缩放（{range}）可多向拖动',
+            dragMetaZoomHint: ' · 滚轮放大（{range}）可多向拖动',
+            dragMetaRange: ' · 缩放范围 {range}',
+            sliderResetTitle: '双击恢复默认值',
+            slider_x: '水平位置',
+            slider_y: '垂直位置',
+            slider_scale: '缩放',
+            slider_blur: '模糊',
+            slider_opacity: '不透明度',
+            slider_brightness: '亮度',
+            slider_fade: '左侧渐隐',
+            slider_opacitySurface: '底色不透明度',
+            slider_blurSurface: '背景模糊',
+            slider_homeLogoSize: '图标尺寸',
+            slider_homeLogoOpacity: '水印不透明度',
+            updateModalTitle: '插件更新',
+            close: '关闭',
+            updateCurrentLabel: '当前版本',
+            updateLatestLabel: '远端最新',
+            copyLink: '复制链接',
+            copied: '已复制',
+            copyFailed: '复制失败',
+            updateNotesLabel: '更新内容',
+            updateGithubRelease: '前往 GitHub Release 发布页',
+            updateGithubRepo: '在 GitHub 查看仓库',
+            updateBtnInstall: '一键更新',
+            updateBtnReload: '重新加载插件',
+            updateBtnRetry: '重试',
+            updateState_idle: '检查更新',
+            updateState_checking: '正在检查…',
+            updateState_current: '已是最新版本',
+            updateState_available: '发现新版本',
+            updateState_installing: '正在下载并安装…',
+            updateState_installed: '更新已完成',
+            updateState_reloading: '正在重新加载…',
+            updateState_error: '更新未完成',
+            updatePhase_check: '正在连接 GitHub 仓库',
+            updatePhase_download: '正在下载更新包',
+            updatePhase_verify: '正在校验更新包',
+            updatePhase_extract: '正在准备插件文件',
+            updatePhase_backup: '正在备份当前版本',
+            updatePhase_install: '正在替换插件文件',
+            updatePhase_recover: '正在恢复原版本',
+            updatePhase_complete: '更新完成',
+            updatePhaseDefault: '正在处理',
+            updatePhaseIdle: '等待检查',
+            updatePhaseCurrent: '检查完成',
+            updatePhaseAvailable: '准备就绪',
+            updatePhaseReloading: '正在重新加载插件',
+            updatePhaseError: '操作未完成，可重试',
+            updateDownloaded: '已下载 {mb} MB',
+            updateError_network: '连接 GitHub 失败，请稍后重试',
+            updateError_verification: '未通过更新包校验',
+            updateError_location: '无法确认插件安装目录，请检查目录位置或链接后重试',
+            updateError_busy: '已有更新正在进行',
+            updateError_install: '未能确认安装完成，请重新检查更新',
+            updateError_rollback: '恢复失败，请重新运行 manage.cjs install 修复',
+            updateDetail_timeout: '连接超时，请检查网络或代理后重试',
+            updateDetail_dns: '无法解析 GitHub 地址，请检查网络设置',
+            updateDetail_certificate: '无法验证 HTTPS 证书，请检查代理或系统证书',
+            updateDetail_proxy: '代理连接失败，请检查系统或环境变量代理设置',
+            updateDetail_http: 'GitHub 暂时拒绝请求，请稍后重试',
+            updateDetail_connection: '网络连接中断，请检查网络后重试',
+            updateDetail_permission: '插件文件被占用或无写入权限，请关闭占用后重试',
+            'updateDetail_install-location': '无法确认标准插件安装目录，请运行 manage.cjs install 更新',
+            'updateDetail_legacy-lock': '旧版更新锁仍存在。请退出旧客户端后检查遗留锁，再重试。',
+            'updateDetail_dev-workspace': '当前运行在源码工作区，仅支持检查与跳转 GitHub',
+            'updateDetail_plan-expired': '更新信息已变化或过期，请重新检查更新',
+            updateFeedbackKeepSettings: '现有壁纸、透明度和外观设置将保留',
+            updateFeedbackPersistenceUpdated: '含启动持久化脚本变更，后续退出 Antigravity 时可重跑 manage.cjs install',
+            updateFeedbackClickReload: '请点击「重新加载插件」以启用新版本',
+            updateFeedbackReloading: 'Sidecar 正在重启；若未自动刷新，请关闭后重新打开本面板',
+            updateFeedbackReloadTimeout: '插件重启已完成或超时，请关闭并重新打开右侧 Antigravity Background 面板以加载新版本。',
+            statusDraft: '实时预览 · 未保存',
+            statusDraftWithErr: '实时预览 · 未保存（{err}）',
+            statusPreviewFailed: '实时预览失败：{err}',
+            statusRestoring: '正在还原…',
+            statusRestored: '已还原已保存设置。',
+            statusRestoredWithHint: '已还原已保存设置。 背景连接提示：{err}',
+            statusRestoreFailed: '还原失败：{err}',
+            statusSaving: '正在保存…',
+            statusSavedApplied: '已保存。 背景已应用。',
+            statusSavedWithHint: '已保存。 背景连接提示：{err}',
+            statusSavedMoreEdits: '已保存，当前还有新的调整。 背景已应用。',
+            statusSavedMoreEditsWithHint: '已保存，当前还有新的调整。 背景连接提示：{err}',
+            statusReloadingSettings: '正在重新读取设置…',
+            statusLoadFailed: '读取失败：{err}',
+            statusReadingImage: '正在读取图片…',
+            statusReadImageFailed: '读取图片失败，请重试。',
+            statusConvertingIcon: '正在转换单色图标…',
+            statusReadIconFailed: '读取图标失败，请重试。',
+            statusApplyingIcon: '正在应用已存图标…',
+            statusApplyIconFailed: '应用已存图标失败。',
+            statusLoadIconsFailed: '读取图标库失败：{err}',
+            statusDeleteIconFailed: '删除图标失败。',
+            statusRepairingShortcuts: '正在检查并修复 Antigravity 快捷方式…',
+            statusRepairAsarTip: '；也可退出后运行一次 Antigravity-UI.cmd / manage.cjs install 开启全局启动持久化',
+            statusRepairDone: '已为 {repaired} 个快捷方式（共 {total} 个）补充调试端口参数。请完全退出后通过快捷方式重启 Antigravity{tip}。',
+            statusRepairReady: '已找到 {total} 个快捷方式且参数完整。请完全退出后改由桌面或开始菜单快捷方式重启 Antigravity{tip}。',
+            statusRepairNone: '未找到 Antigravity 快捷方式，请退出后运行 manage.cjs install 或在快捷方式末尾追加 --remote-debugging-port=0 --remote-debugging-address=127.0.0.1。',
+            statusRepairFailed: '修复失败：{err}',
+            errRequestHttp: '请求失败（HTTP {status}）。',
+            errInvalidJson: '服务返回的数据格式无效，请稍后重试。',
+            errEncodeImage: '图片编码失败。',
+            errCanvasUnavailable: '浏览器绘图上下文不可用，无法处理{label}。',
+            errFileFormat: '请选择 PNG、JPG 或 WebP {label}。',
+            errFileTooLarge: '请选择小于 32 MB 的图片。',
+            errFileDecode: '{label}解析失败，文件可能已损坏或格式不受支持。',
+            labelImage: '图片',
+            labelIcon: '图标',
+        },
+        en: {
+            headerTitle: 'Background',
+            openGithubRepo: 'Open GitHub repository',
+            switchLangBtn: '中',
+            switchLangTitle: 'Switch to 简体中文',
+            checkUpdate: 'Updates',
+            checkUpdateTitle: 'Check GitHub for updates',
+            enableBackgroundAria: 'Enable background',
+            enableLabel: 'Enable',
+            livePreviewHeading: 'Live Preview',
+            expandPreview: 'Expand preview',
+            previewAria: 'Antigravity full-window preview: titlebar, left sidebar, chat area, conversation window, Overview panel, and right sidebar. Click a region to jump to its settings.',
+            emptyHint: 'Choose or drop an image here',
+            currentImage: 'Current Image',
+            chooseImage: 'Choose Image',
+            changeImage: 'Change Image',
+            imageReading: 'Loading…',
+            imageDecodeFailedShort: 'Unable to read image',
+            imageDecodeFailedMsg: 'Failed to decode wallpaper image. Please choose another image.',
+            remove: 'Remove',
+            dragAdjust: 'Drag Adjust',
+            settingsCategories: 'Settings categories',
+            scrollLeft: 'Scroll categories left',
+            scrollRight: 'Scroll categories right',
+            tabWallpaper: 'Wallpaper',
+            tabSidebars: 'Sidebars',
+            tabSurfaces: 'Surfaces',
+            tabPersonalize: 'Personalize',
+            layoutModeTitle: 'Layout Mode',
+            imageLayoutAria: 'Image layout',
+            modeFill: 'Fill',
+            modeStretch: 'Stretch',
+            modeFit: 'Fit',
+            modeTile: 'Tile',
+            positionFramingTitle: 'Position & Framing',
+            resetParams: 'Reset',
+            visualEffectsTitle: 'Visual Effects',
+            leftSidebarTitle: 'Left Sidebar',
+            rightSidebarTitle: 'Right Sidebar',
+            rightSidebarHint: 'Includes third-party plugin panels & this panel',
+            showBackgroundFill: 'Show background fill',
+            conversationWindowTitle: 'Conversation Window',
+            conversationWindowHint: 'Composer · User bubbles · Navigator & hover popups',
+            layeredDepth: 'Native layered depth',
+            syncSelectedRowToggle: 'Sync with selected sidebar row',
+            outerColor: 'Outer color',
+            innerColor: 'Inner color',
+            colorDefault: 'Reset',
+            selectedRowTitle: 'Selected Sidebar Row',
+            syncedWithComposerBadge: 'Synced with Conversation Window',
+            adjustIndependently: 'Adjust Independently',
+            syncToComposer: 'Sync to Conversation Window',
+            overviewTitle: 'Overview & Menus',
+            overviewHint: 'Overview panel · App & more menus',
+            appLogoTitle: 'Top-Left Titlebar Icon',
+            appLogoHint: 'Auto monochrome mask, fixed 100% opacity',
+            appLogoPreviewAria: 'Top-left icon preview',
+            chooseIcon: 'Choose Icon',
+            restoreDefault: 'Reset',
+            homeLogoTitle: 'Home Center Mark',
+            homeLogoPreviewAria: 'Home center mark preview',
+            copyAppLogo: 'Copy Top-Left',
+            hideHomeLogo: 'Hide center mark',
+            keepHomeLogoMask: 'Keep bottom fade mask',
+            iconLibraryTitle: 'Saved Icon Library',
+            refresh: 'Refresh',
+            iconLibraryRefreshTitle: 'Rescan data/icons/ folder',
+            iconLibraryGridAria: 'Saved custom icons',
+            iconLibraryEmpty: 'Uploaded icons are saved automatically to icons/. You can also drop PNG / JPG / WebP files there and click Refresh.',
+            iconLibraryPathPrefix: 'Folder: ',
+            iconLibraryDeleteTitle: 'Delete from icon library',
+            iconLibraryDeleteAria: 'Delete {name}',
+            iconLibraryUseApp: 'Top-Left',
+            iconLibraryUseHome: 'Center',
+            iconReadFailedAlt: 'Failed to load icon',
+            panelAppearanceTitle: 'Panel Appearance',
+            panelThemeLabel: 'Panel Theme',
+            themeSystem: 'Follow App',
+            themeDark: 'Dark',
+            themeLight: 'Light',
+            panelLanguageLabel: 'Language',
+            retry: 'Retry',
+            repairShortcuts: 'Repair Shortcuts',
+            discard: 'Discard',
+            discardTitle: 'Discard unsaved live preview and restore saved settings',
+            save: 'Save',
+            sampleNewChat: '+ New Chat',
+            sampleProjects: 'Projects',
+            sampleActiveChat: 'Active Chat',
+            sampleGreeting: 'How can I help?',
+            sampleBubbleText: 'Customize bubble surface',
+            sampleComposerPlaceholder: 'Ask anything…',
+            dragModalAria: 'Wallpaper drag & zoom preview',
+            dragModalTitle: 'Drag & Zoom Wallpaper',
+            dragModalShowUi: 'Show UI',
+            dragModalReset: 'Reset Position',
+            done: 'Done',
+            dragStageAria: 'Draggable wallpaper preview canvas. Use arrow keys to pan and +/- to zoom.',
+            dragStageBadge: 'Drag / Arrows to pan · Wheel / +/- to zoom',
+            dragMetaBase: 'X {x}% · Y {y}% · Scale {scale}%',
+            dragMetaTileHint: ' · Scroll ({range}) to pan freely',
+            dragMetaZoomHint: ' · Zoom in ({range}) to pan freely',
+            dragMetaRange: ' · Scale {range}',
+            sliderResetTitle: 'Double-click to reset',
+            slider_x: 'Position X',
+            slider_y: 'Position Y',
+            slider_scale: 'Scale',
+            slider_blur: 'Blur',
+            slider_opacity: 'Opacity',
+            slider_brightness: 'Brightness',
+            slider_fade: 'Left Fade',
+            slider_opacitySurface: 'Fill Opacity',
+            slider_blurSurface: 'Backdrop Blur',
+            slider_homeLogoSize: 'Icon Size',
+            slider_homeLogoOpacity: 'Mark Opacity',
+            updateModalTitle: 'Plugin Updates',
+            close: 'Close',
+            updateCurrentLabel: 'Current',
+            updateLatestLabel: 'Latest',
+            copyLink: 'Copy Link',
+            copied: 'Copied',
+            copyFailed: 'Copy Failed',
+            updateNotesLabel: 'Release Notes',
+            updateGithubRelease: 'View GitHub Release',
+            updateGithubRepo: 'View on GitHub',
+            updateBtnInstall: 'Update Now',
+            updateBtnReload: 'Reload Plugin',
+            updateBtnRetry: 'Retry',
+            updateState_idle: 'Check for Updates',
+            updateState_checking: 'Checking…',
+            updateState_current: 'Up to Date',
+            updateState_available: 'Update Available',
+            updateState_installing: 'Downloading & Installing…',
+            updateState_installed: 'Update Installed',
+            updateState_reloading: 'Reloading…',
+            updateState_error: 'Update Failed',
+            updatePhase_check: 'Connecting to GitHub',
+            updatePhase_download: 'Downloading package',
+            updatePhase_verify: 'Verifying package',
+            updatePhase_extract: 'Preparing plugin files',
+            updatePhase_backup: 'Backing up current version',
+            updatePhase_install: 'Installing plugin files',
+            updatePhase_recover: 'Restoring previous version',
+            updatePhase_complete: 'Update complete',
+            updatePhaseDefault: 'Working',
+            updatePhaseIdle: 'Ready to check',
+            updatePhaseCurrent: 'Check complete',
+            updatePhaseAvailable: 'Ready to install',
+            updatePhaseReloading: 'Reloading plugin',
+            updatePhaseError: 'Operation incomplete, retry available',
+            updateDownloaded: 'Downloaded {mb} MB',
+            updateError_network: 'Failed to connect to GitHub. Please try again later.',
+            updateError_verification: 'Package verification failed.',
+            updateError_location: 'Unable to verify plugin install directory. Check path or symlinks and retry.',
+            updateError_busy: 'An update is already in progress.',
+            updateError_install: 'Could not confirm installation. Please check for updates again.',
+            updateError_rollback: 'Rollback failed. Run manage.cjs install to repair.',
+            updateDetail_timeout: 'Connection timed out. Check network or proxy settings and retry.',
+            updateDetail_dns: 'Unable to resolve GitHub hostname. Check network settings.',
+            updateDetail_certificate: 'HTTPS certificate verification failed. Check proxy or system certificates.',
+            updateDetail_proxy: 'Proxy connection failed. Check system or environment proxy settings.',
+            updateDetail_http: 'GitHub temporarily rejected the request. Please retry later.',
+            updateDetail_connection: 'Network connection interrupted. Check your connection and retry.',
+            updateDetail_permission: 'Plugin files are locked or read-only. Close locking apps and retry.',
+            'updateDetail_install-location': 'Standard plugin install directory not found. Run manage.cjs install to update.',
+            'updateDetail_legacy-lock': 'Legacy update lock still exists. Exit older client instances and retry.',
+            'updateDetail_dev-workspace': 'Running from source workspace; only update check and GitHub links are available.',
+            'updateDetail_plan-expired': 'Update metadata changed or expired. Please check for updates again.',
+            updateFeedbackKeepSettings: 'Existing wallpaper, opacity, and surface settings will be preserved.',
+            updateFeedbackPersistenceUpdated: 'Includes launch persistence script updates; re-run manage.cjs install next time you exit Antigravity.',
+            updateFeedbackClickReload: 'Click "Reload Plugin" to activate the new version.',
+            updateFeedbackReloading: 'Sidecar is restarting; if this panel does not refresh automatically, close and reopen it.',
+            updateFeedbackReloadTimeout: 'Restart completed or timed out. Close and reopen the Antigravity Background panel to load the new version.',
+            statusDraft: 'Live preview · Unsaved',
+            statusDraftWithErr: 'Live preview · Unsaved ({err})',
+            statusPreviewFailed: 'Live preview failed: {err}',
+            statusRestoring: 'Restoring…',
+            statusRestored: 'Saved settings restored.',
+            statusRestoredWithHint: 'Saved settings restored. Host notice: {err}',
+            statusRestoreFailed: 'Restore failed: {err}',
+            statusSaving: 'Saving…',
+            statusSavedApplied: 'Saved. Background applied.',
+            statusSavedWithHint: 'Saved. Host notice: {err}',
+            statusSavedMoreEdits: 'Saved; newer edits remain unsaved. Background applied.',
+            statusSavedMoreEditsWithHint: 'Saved; newer edits remain unsaved. Host notice: {err}',
+            statusReloadingSettings: 'Reloading settings…',
+            statusLoadFailed: 'Failed to load: {err}',
+            statusReadingImage: 'Loading image…',
+            statusReadImageFailed: 'Failed to load image. Please retry.',
+            statusConvertingIcon: 'Converting monochrome icon…',
+            statusReadIconFailed: 'Failed to load icon. Please retry.',
+            statusApplyingIcon: 'Applying saved icon…',
+            statusApplyIconFailed: 'Failed to apply saved icon.',
+            statusLoadIconsFailed: 'Failed to load icon library: {err}',
+            statusDeleteIconFailed: 'Failed to delete icon.',
+            statusRepairingShortcuts: 'Checking and repairing Antigravity shortcuts…',
+            statusRepairAsarTip: '; you can also exit Antigravity and run Antigravity-UI.cmd / manage.cjs install for global launch persistence',
+            statusRepairDone: 'Added debug port flags to {repaired} of {total} shortcut(s). Fully exit and relaunch Antigravity via shortcut{tip}.',
+            statusRepairReady: 'Found {total} shortcut(s) with valid flags. Fully exit and relaunch Antigravity via Desktop or Start Menu shortcut{tip}.',
+            statusRepairNone: 'No Antigravity shortcuts found. Exit and run manage.cjs install, or append --remote-debugging-port=0 --remote-debugging-address=127.0.0.1.',
+            statusRepairFailed: 'Repair failed: {err}',
+            errRequestHttp: 'Request failed (HTTP {status}).',
+            errInvalidJson: 'Invalid server response format. Please retry.',
+            errEncodeImage: 'Image encoding failed.',
+            errCanvasUnavailable: 'Canvas 2D context unavailable; unable to process {label}.',
+            errFileFormat: 'Please select a PNG, JPG, or WebP {label}.',
+            errFileTooLarge: 'Please select an image smaller than 32 MB.',
+            errFileDecode: 'Failed to decode {label}; the file may be corrupted or unsupported.',
+            labelImage: 'image',
+            labelIcon: 'icon',
+        },
+    };
+
+    const BACKEND_EN_MAP = [
+        ['等待 Antigravity 界面连接。', 'Waiting for Antigravity UI connection.'],
+        ['等待 Antigravity 主窗口。', 'Waiting for Antigravity main window.'],
+        ['未检测到 Antigravity 本地调试端口', 'Local Antigravity debug port not detected; background is not attached (Antigravity may not have been launched via shortcut, or an app update overwrote the boot switch).'],
+        ['Antigravity 本地调试端口文件无效', 'Invalid Antigravity debug port file (try repairing shortcuts and restarting Antigravity).'],
+        ['Antigravity 本地调试端口响应异常', 'Unexpected response from Antigravity debug port (try repairing shortcuts and restarting Antigravity).'],
+        ['Antigravity 本地调试端口返回格式无效', 'Invalid response format from Antigravity debug port (try repairing shortcuts and restarting Antigravity).'],
+        ['无法连接到 Antigravity 本地调试端口', 'Unable to connect to Antigravity debug port (try repairing shortcuts and restarting Antigravity).'],
+        ['Antigravity 本地调试端口返回列表无效', 'Invalid target list from Antigravity debug port (try repairing shortcuts and restarting Antigravity).'],
+        ['设置文件已损坏', 'Settings file is corrupted; showing last valid settings. Save complete settings to repair.'],
+        ['背景设置无效。', 'Invalid background settings.'],
+        ['图片缓存未命中，请重新同步。', 'Image cache miss; please resync.'],
+        ['背景图片无效或压缩后仍过大。', 'Wallpaper image is invalid or too large after compression.'],
+        ['左上角自定义图标无效或体积过大。', 'Top-left custom icon is invalid or too large.'],
+        ['欢迎页自定义图标无效或体积过大。', 'Home center custom icon is invalid or too large.'],
+        ['壁纸背景颜色须为六位十六进制颜色。', 'Wallpaper background color must be a 6-digit hex color.'],
+        ['表面颜色须为六位十六进制颜色。', 'Surface color must be a 6-digit hex color.'],
+        ['图片布局无效。', 'Invalid image layout mode.'],
+        ['界面主题无效。', 'Invalid panel theme.'],
+        ['界面语言无效。', 'Invalid interface language.'],
+        ['界面连接已断开。', 'Host UI connection closed.'],
+        ['界面连接超时。', 'Host UI connection timed out.'],
+        ['界面连接失败。', 'Failed to connect to host UI.'],
+        ['界面命令超时。', 'Host UI command timed out.'],
+    ];
+
+    function currentLang() {
+        return settings.language === 'en' ? 'en' : 'zh-CN';
+    }
+
+    function t(key, vars) {
+        const lang = currentLang();
+        let text = I18N[lang]?.[key] ?? I18N['zh-CN'][key] ?? key;
+        if (vars) {
+            for (const [k, v] of Object.entries(vars)) {
+                text = text.replaceAll('{' + k + '}', String(v));
+            }
+        }
+        return text;
+    }
+
+    function localizeBackendText(text) {
+        if (typeof text !== 'string' || !text || currentLang() !== 'en') return text || '';
+        for (const [prefix, translated] of BACKEND_EN_MAP) {
+            if (text === prefix || text.startsWith(prefix)) return translated;
+        }
+        return text;
+    }
+
+    function sliderLabelKey(id) {
+        if (id.endsWith('Opacity') && id !== 'homeLogoOpacity') return 'slider_opacitySurface';
+        if (id.endsWith('Blur')) return 'slider_blurSurface';
+        return 'slider_' + id;
+    }
+
+    function applyI18nToTree(root) {
+        if (!root) return;
+        for (const el of root.querySelectorAll('[data-i18n]')) {
+            el.textContent = t(el.dataset.i18n);
+        }
+        for (const el of root.querySelectorAll('[data-i18n-title]')) {
+            el.title = t(el.dataset.i18nTitle);
+        }
+        for (const el of root.querySelectorAll('[data-i18n-aria]')) {
+            el.setAttribute('aria-label', t(el.dataset.i18nAria));
+        }
+    }
+
     // --- Shared Helpers ---
 
     const find = selector => document.querySelector(selector);
@@ -164,7 +659,7 @@
         } catch {}
         if (!response.ok) {
             const errorText = (result && typeof result.error === 'string' && result.error)
-                || ('请求失败（HTTP ' + response.status + '）。');
+                || t('errRequestHttp', { status: response.status });
             const error = new Error(errorText);
             error.status = response.status;
             error.code = (result && typeof result.code === 'string' && result.code)
@@ -176,7 +671,7 @@
             throw error;
         }
         if (result === null || typeof result !== 'object') {
-            const error = new Error('服务返回的数据格式无效，请稍后重试。');
+            const error = new Error(t('errInvalidJson'));
             error.status = response.status;
             error.code = 'INVALID_JSON';
             throw error;
@@ -205,13 +700,15 @@
     const save = find('#save');
     const enabledInput = find('#enabled');
     const themeSelect = find('#theme');
+    const languageSelect = find('#language');
+    const toggleLanguageBtn = find('#toggle-language');
     const removeBtn = find('#remove');
     const resetBtn = find('#reset');
     const modeLabel = find('#mode-label');
     const emptyHint = find('#empty');
     const sliders = [];
     const modes = [...document.querySelectorAll('[data-mode]')];
-    const names = { fill: '填充', stretch: '拉伸', fit: '适应', tile: '平铺' };
+    const modeName = mode => t({ fill: 'modeFill', stretch: 'modeStretch', fit: 'modeFit', tile: 'modeTile' }[mode] || 'modeFit');
     const dragModal = find('#drag-preview-modal');
     const openDragPreviewBtns = [...document.querySelectorAll('[data-open-drag-preview]')];
     const closeDragPreview = find('#close-drag-preview');
@@ -316,6 +813,8 @@
     let lastHomeLogoImage = null;
     let lastHomeLogoMask = null;
     let lastHomeLogoOpacity = null;
+    let lastAppliedLang = null;
+    let lastStatusSpec = null;
     let lastDragPreviewTrigger = null;
     let focusGroupTimer;
     const surfacePreviewCache = new WeakMap();
@@ -427,11 +926,65 @@
         return result;
     }
 
-    function message(text = '', error = false, runtimeNotice = false, { sticky = false } = {}) {
+    function message(text = '', error = false, runtimeNotice = false, { sticky = false, spec = null } = {}) {
         hasRuntimeNotice = runtimeNotice;
         repairNoticeActive = sticky;
+        lastStatusSpec = spec;
         status.textContent = text;
         status.classList.toggle('error', error);
+    }
+
+    function setLocalizedMessage(key, vars, error = false, runtimeNotice = false, options = {}) {
+        const rendered = key ? t(key, vars) : '';
+        message(rendered, error, runtimeNotice, { ...options, spec: key ? { key, vars, error, runtimeNotice, sticky: Boolean(options.sticky) } : null });
+    }
+
+    function setRuntimeErrorMessage(rawError, { draftPrefix = false, error = false, sticky = false } = {}) {
+        const localized = localizeBackendText(rawError);
+        const text = draftPrefix
+            ? (localized ? t('statusDraftWithErr', { err: localized }) : t('statusDraft'))
+            : localized;
+        message(text, error, true, { sticky, spec: { rawError, draftPrefix, error, runtimeNotice: true, sticky } });
+    }
+
+    function applyLanguage(force = false) {
+        const lang = currentLang();
+        if (!force && lang === lastAppliedLang) return;
+        lastAppliedLang = lang;
+        document.documentElement.lang = lang;
+        applyI18nToTree(document);
+        toggleLanguageBtn.textContent = t('switchLangBtn');
+        toggleLanguageBtn.title = t('switchLangTitle');
+        toggleLanguageBtn.setAttribute('aria-label', t('switchLangTitle'));
+        const resetTitle = t('sliderResetTitle');
+        for (const slider of sliders) {
+            const labelText = t(sliderLabelKey(slider.id));
+            slider.labelEl.textContent = labelText;
+            slider.input.title = resetTitle;
+            slider.number.setAttribute('aria-label', labelText + ' ' + slider.unit);
+        }
+        chooseLabel.textContent = previewImage ? t('changeImage') : t('chooseImage');
+        if (!previewImage) {
+            imageInfo.textContent = 'PNG / JPG / WebP';
+        } else if (brokenPreviewImage === previewImage) {
+            imageInfo.textContent = t('imageDecodeFailedShort');
+        } else if (!loadedImageEl) {
+            imageInfo.textContent = t('imageReading');
+        }
+        if (lastStatusSpec) {
+            const spec = lastStatusSpec;
+            if (spec.rawError !== undefined) {
+                setRuntimeErrorMessage(spec.rawError, spec);
+            } else if (spec.key) {
+                const vars = spec.vars && spec.rawErr !== undefined
+                    ? { ...spec.vars, err: localizeBackendText(spec.rawErr) }
+                    : spec.vars;
+                setLocalizedMessage(spec.key, vars, spec.error, spec.runtimeNotice, { sticky: spec.sticky });
+                if (spec.rawErr !== undefined && lastStatusSpec) lastStatusSpec.rawErr = spec.rawErr;
+            }
+        }
+        if (iconLibraryLoaded) renderIconLibrary();
+        updateController?.refreshLocale?.();
     }
 
     function schedulePreview() {
@@ -472,14 +1025,19 @@
             render();
             const runtimeError = Boolean(result.runtime.error);
             if (runtimeError) {
-                message('实时预览失败：' + result.runtime.error, true, true);
+                const err = localizeBackendText(result.runtime.error);
+                message(t('statusPreviewFailed', { err }), true, true, { spec: { key: 'statusPreviewFailed', vars: { err }, rawErr: result.runtime.error, error: true, runtimeNotice: true, sticky: false } });
             } else if (!repairNoticeActive && !preserveStatus) {
-                message(hasDraft ? '实时预览 · 未保存' : '', false, false);
+                if (hasDraft) setLocalizedMessage('statusDraft', null, false, false);
+                else message('', false, false);
             }
             broadcastState();
         }).catch(error => {
             if (submitted === revision && !saving) {
-                if (!preserveStatus) message('实时预览失败：' + error.message, true);
+                if (!preserveStatus) {
+                    const err = localizeBackendText(error.message);
+                    message(t('statusPreviewFailed', { err }), true, false, { spec: { key: 'statusPreviewFailed', vars: { err }, rawErr: error.message, error: true, runtimeNotice: false, sticky: false } });
+                }
                 broadcastState();
             }
         }).finally(() => {
@@ -761,12 +1319,12 @@
         return new Promise((resolve, reject) => {
             canvas.toBlob(blob => {
                 if (!blob) {
-                    reject(new Error('图片编码失败。'));
+                    reject(new Error(t('errEncodeImage')));
                     return;
                 }
                 const reader = new FileReader();
                 reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
-                reader.onerror = () => reject(reader.error || new Error('图片编码失败。'));
+                reader.onerror = () => reject(reader.error || new Error(t('errEncodeImage')));
                 reader.readAsDataURL(blob);
             }, type, quality);
         });
@@ -801,6 +1359,10 @@
         enabledInput.disabled = locked;
         themeSelect.value = settings.theme;
         themeSelect.disabled = locked;
+        languageSelect.value = currentLang();
+        languageSelect.disabled = locked;
+        toggleLanguageBtn.disabled = locked;
+        applyLanguage();
         syncDialogInput.checked = settings.syncDialogSurfaces;
         syncDialogInput.disabled = locked;
         selectedRowSyncedBar.hidden = !settings.syncDialogSurfaces;
@@ -865,7 +1427,7 @@
         repairLaunch.disabled = actionLocked || repairingShortcuts;
         discard.disabled = actionLocked || !hasDraft;
         save.disabled = actionLocked;
-        modeLabel.textContent = names[settings.mode];
+        modeLabel.textContent = modeName(settings.mode);
         emptyHint.hidden = Boolean(settings.image) && brokenPreviewImage !== settings.image;
         for (const button of modes) {
             button.disabled = locked;
@@ -882,8 +1444,8 @@
         }
         if (previewImage !== settings.image) {
             previewImage = settings.image;
-            chooseLabel.textContent = previewImage ? '更换图片' : '选择图片';
-            imageInfo.textContent = previewImage ? '正在读取…' : 'PNG / JPG / WebP';
+            chooseLabel.textContent = previewImage ? t('changeImage') : t('chooseImage');
+            imageInfo.textContent = previewImage ? t('imageReading') : 'PNG / JPG / WebP';
             imageThumbnail.replaceChildren();
             brokenPreviewImage = '';
             const bg = previewImage ? 'url("' + previewImage + '")' : 'none';
@@ -926,12 +1488,12 @@
                 img.onerror = () => {
                     if (previewImage === captured) {
                         brokenPreviewImage = captured;
-                        imageInfo.textContent = '无法读取图片';
+                        imageInfo.textContent = t('imageDecodeFailedShort');
                         loadedImageEl = null;
                         for (const frame of stages) frame.style.removeProperty('--ag-ui-image-aspect');
                         for (const wp of wallpaperEls) wp.style.setProperty('--image', 'none');
                         emptyHint.hidden = false;
-                        message('背景图片无法解码，请重新选择图片。', true);
+                        setLocalizedMessage('imageDecodeFailedMsg', null, true);
                     }
                 };
                 img.src = captured;
@@ -982,10 +1544,10 @@
         const scaleRangeText = currentMinScale + '%–' + controls.scale.max + '%';
         const lockedHint = span && (Math.abs(span.dx) <= 0.5 || Math.abs(span.dy) <= 0.5)
             ? (settings.mode === 'tile'
-                ? ' · 滚轮缩放（' + scaleRangeText + '）可多向拖动'
-                : ' · 滚轮放大（' + scaleRangeText + '）可多向拖动')
-            : ' · 缩放范围 ' + scaleRangeText;
-        dragPreviewMeta.textContent = '水平 ' + settings.x + '% · 垂直 ' + settings.y + '% · 缩放 ' + effectiveScale() + '%' + lockedHint;
+                ? t('dragMetaTileHint', { range: scaleRangeText })
+                : t('dragMetaZoomHint', { range: scaleRangeText }))
+            : t('dragMetaRange', { range: scaleRangeText });
+        dragPreviewMeta.textContent = t('dragMetaBase', { x: settings.x, y: settings.y, scale: effectiveScale() }) + lockedHint;
         applyTheme();
     }
 
@@ -1005,6 +1567,7 @@
         hydratedStages.add(stage);
         if (sampleTemplate) {
             stage.prepend(sampleTemplate.content.cloneNode(true));
+            applyI18nToTree(stage);
         }
         const wp = stage.querySelector('.wallpaper');
         if (wp) {
@@ -1313,12 +1876,12 @@
                 commit((Number.isFinite(number.valueAsNumber) ? number.valueAsNumber : getValue()) + (event.key === 'ArrowUp' ? 1 : -1));
             }
         });
-        input.title = '双击恢复默认值';
+        input.title = t('sliderResetTitle');
         input.addEventListener('dblclick', () => commit(option.value));
         input.addEventListener('input', () => onInput(input.valueAsNumber));
         row.append(label, input, field);
         find(container).append(row);
-        sliders.push({ id, input, number, getValue, isDisabled });
+        sliders.push({ id, labelEl: label, unit: option.unit, input, number, getValue, isDisabled });
     }
 
     function applySurfaceField(prefix, suffix, value) {
@@ -1385,8 +1948,23 @@
             changed();
         });
     }
+    function changeLanguage(nextLang) {
+        const normalized = nextLang === 'en' ? 'en' : 'zh-CN';
+        if (settings.language === normalized) return;
+        settings.language = normalized;
+        revision++;
+        render();
+        broadcastState();
+        if (!ready) return;
+        void enqueue(async () => {
+            await request('POST', { languageOnly: true, language: normalized }, '/api/settings');
+        }).catch(() => {});
+    }
+
     enabledInput.addEventListener('change', event => { settings.enabled = event.target.checked; changed(); });
     themeSelect.addEventListener('change', event => { settings.theme = event.target.value; changed(); });
+    languageSelect.addEventListener('change', event => { changeLanguage(event.target.value); });
+    toggleLanguageBtn.addEventListener('click', () => { changeLanguage(currentLang() === 'en' ? 'zh-CN' : 'en'); });
     syncDialogInput.addEventListener('change', event => {
         const enabled = event.target.checked;
         settings.syncDialogSurfaces = enabled;
@@ -1650,47 +2228,11 @@
         const updateFeedback = find('#update-feedback');
         const updateActionBtn = find('#update-action');
 
-        const UPDATE_STATUS_TEXT = {
-            idle: '检查更新',
-            checking: '正在检查…',
-            current: '已是最新版本',
-            available: '发现新版本',
-            installing: '正在下载并安装…',
-            installed: '更新已完成',
-            reloading: '正在重新加载…',
-            error: '更新未完成',
-        };
-        const UPDATE_PHASE_TEXT = {
-            check: '正在连接 GitHub 仓库',
-            download: '正在下载更新包',
-            verify: '正在校验更新包',
-            extract: '正在准备插件文件',
-            backup: '正在备份当前版本',
-            install: '正在替换插件文件',
-            recover: '正在恢复原版本',
-            complete: '更新完成',
-        };
-        const UPDATE_ERROR_TEXT = {
-            network: '连接 GitHub 失败，请稍后重试',
-            verification: '未通过更新包校验',
-            location: '无法确认插件安装目录，请检查目录位置或链接后重试',
-            busy: '已有更新正在进行',
-            install: '未能确认安装完成，请重新检查更新',
-            rollback: '恢复失败，请重新运行 manage.cjs install 修复',
-        };
-        const UPDATE_ERROR_DETAIL = {
-            timeout: '连接超时，请检查网络或代理后重试',
-            dns: '无法解析 GitHub 地址，请检查网络设置',
-            certificate: '无法验证 HTTPS 证书，请检查代理或系统证书',
-            proxy: '代理连接失败，请检查系统或环境变量代理设置',
-            http: 'GitHub 暂时拒绝请求，请稍后重试',
-            connection: '网络连接中断，请检查网络后重试',
-            permission: '插件文件被占用或无写入权限，请关闭占用后重试',
-            'install-location': '无法确认标准插件安装目录，请运行 manage.cjs install 更新',
-            'legacy-lock': '旧版更新锁仍存在。请退出旧客户端后检查遗留锁，再重试。',
-            'dev-workspace': '当前运行在源码工作区，仅支持检查与跳转 GitHub',
-            'plan-expired': '更新信息已变化或过期，请重新检查更新',
-        };
+        const UPDATE_ERROR_CODES = new Set(['network', 'verification', 'location', 'busy', 'install', 'rollback']);
+        const UPDATE_DETAIL_CODES = new Set([
+            'timeout', 'dns', 'certificate', 'proxy', 'http', 'connection',
+            'permission', 'install-location', 'legacy-lock', 'dev-workspace', 'plan-expired',
+        ]);
         const RELOAD_POLL_INTERVAL_MS = 600;
         const RELOAD_POLL_MAX_ATTEMPTS = 10;
 
@@ -1703,6 +2245,7 @@
         let updateEpoch = 0;
         let updateMeterPhase = null;
         let updateCopyTimer;
+        let reloadTimedOut = false;
 
         function formatVersion(version) {
             return version ? `v${version}` : '—';
@@ -1718,10 +2261,10 @@
                     return {
                         ...updateState,
                         state: 'error',
-                        error: UPDATE_ERROR_TEXT[rawCode] ? rawCode : 'install',
-                        errorDetail: UPDATE_ERROR_DETAIL[rawDetail]
+                        error: UPDATE_ERROR_CODES.has(rawCode) ? rawCode : 'install',
+                        errorDetail: UPDATE_DETAIL_CODES.has(rawDetail)
                             ? rawDetail
-                            : (UPDATE_ERROR_DETAIL[rawCode] ? rawCode : undefined),
+                            : (UPDATE_DETAIL_CODES.has(rawCode) ? rawCode : undefined),
                         progress: undefined,
                     };
                 }
@@ -1732,7 +2275,7 @@
                     ...updateState,
                     state: 'error',
                     error: 'install',
-                    errorDetail: UPDATE_ERROR_DETAIL[error.detail] ? error.detail : undefined,
+                    errorDetail: UPDATE_DETAIL_CODES.has(error.detail) ? error.detail : undefined,
                     progress: undefined,
                 };
             }
@@ -1742,10 +2285,10 @@
             if (Number.isInteger(statusCode)) {
                 const rawCode = typeof error.code === 'string' ? error.code : '';
                 const rawDetail = typeof error.detail === 'string' ? error.detail : '';
-                const mappedError = UPDATE_ERROR_TEXT[rawCode] ? rawCode : (isClientError ? 'verification' : 'network');
-                const mappedDetail = UPDATE_ERROR_DETAIL[rawDetail]
+                const mappedError = UPDATE_ERROR_CODES.has(rawCode) ? rawCode : (isClientError ? 'verification' : 'network');
+                const mappedDetail = UPDATE_DETAIL_CODES.has(rawDetail)
                     ? rawDetail
-                    : (UPDATE_ERROR_DETAIL[rawCode] ? rawCode : (isClientError ? undefined : 'http'));
+                    : (UPDATE_DETAIL_CODES.has(rawCode) ? rawCode : (isClientError ? undefined : 'http'));
                 return {
                     ...updateState,
                     state: 'error',
@@ -1775,20 +2318,21 @@
                     requestAnimationFrame(() => updateProgressFill.style.removeProperty('transition'));
                 });
             }
-            let label = UPDATE_PHASE_TEXT[phase] || '正在处理';
-            if (s.state === 'idle') label = '等待检查';
-            else if (s.state === 'checking') label = UPDATE_PHASE_TEXT.check;
-            else if (s.state === 'current') label = '检查完成';
-            else if (s.state === 'available') label = '准备就绪';
-            else if (s.state === 'installed') label = UPDATE_PHASE_TEXT.complete;
-            else if (s.state === 'reloading') label = '正在重新加载插件';
-            else if (s.state === 'error') label = '操作未完成，可重试';
+            let label = phase ? t('updatePhase_' + phase) : t('updatePhaseDefault');
+            if (label === 'updatePhase_' + phase) label = t('updatePhaseDefault');
+            if (s.state === 'idle') label = t('updatePhaseIdle');
+            else if (s.state === 'checking') label = t('updatePhase_check');
+            else if (s.state === 'current') label = t('updatePhaseCurrent');
+            else if (s.state === 'available') label = t('updatePhaseAvailable');
+            else if (s.state === 'installed') label = t('updatePhase_complete');
+            else if (s.state === 'reloading') label = t('updatePhaseReloading');
+            else if (s.state === 'error') label = t('updatePhaseError');
 
             updateProgressLabel.textContent = label;
             if (known) {
                 updateProgressValue.textContent = `${(progress.received / 1048576).toFixed(1)} / ${(progress.total / 1048576).toFixed(1)} MB · ${Math.floor(fraction * 100)}%`;
             } else if (s.state === 'installing' && phase === 'download' && Number.isSafeInteger(progress.received)) {
-                updateProgressValue.textContent = `已下载 ${(progress.received / 1048576).toFixed(1)} MB`;
+                updateProgressValue.textContent = t('updateDownloaded', { mb: (progress.received / 1048576).toFixed(1) });
             } else {
                 updateProgressValue.textContent = complete ? '100%' : '';
             }
@@ -1820,7 +2364,8 @@
             githubLink.href = repoUrl;
             checkUpdateBtn.dataset.hasUpdate = String(s.state === 'available');
 
-            updateStatusText.textContent = UPDATE_STATUS_TEXT[s.state] || UPDATE_STATUS_TEXT.error;
+            const statusKey = 'updateState_' + s.state;
+            updateStatusText.textContent = I18N['zh-CN'][statusKey] ? t(statusKey) : t('updateState_error');
             updateModal.setAttribute('aria-busy', String(['checking', 'installing', 'reloading'].includes(s.state)));
 
             if (s.sourceKind === 'release') {
@@ -1838,12 +2383,12 @@
             const releaseUrl = safeHttpUrl(s.releaseUrl, '');
             const targetUrl = releaseUrl || repoUrl;
             updateGithubLink.href = targetUrl;
-            updateGithubLinkLabel.textContent = releaseUrl ? '前往 GitHub Release 发布页' : '在 GitHub 查看仓库';
+            updateGithubLinkLabel.textContent = releaseUrl ? t('updateGithubRelease') : t('updateGithubRepo');
 
             const showNotes = Boolean(s.notes) && ['available', 'current'].includes(s.state);
             updateNotesWrap.hidden = !showNotes;
             if (showNotes) {
-                updateNotesLabel.textContent = '更新内容';
+                updateNotesLabel.textContent = t('updateNotesLabel');
                 updateNotes.textContent = String(s.notes).split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(0, 6).join('\n');
             } else {
                 updateNotes.textContent = '';
@@ -1853,19 +2398,23 @@
             let feedbackError = false;
             if (s.state === 'error') {
                 feedbackError = true;
-                feedback = UPDATE_ERROR_DETAIL[s.errorDetail] || UPDATE_ERROR_TEXT[s.error] || UPDATE_ERROR_TEXT.network;
+                feedback = (s.errorDetail && UPDATE_DETAIL_CODES.has(s.errorDetail) ? t('updateDetail_' + s.errorDetail) : '')
+                    || (s.error && UPDATE_ERROR_CODES.has(s.error) ? t('updateError_' + s.error) : '')
+                    || t('updateError_network');
             } else if (s.state === 'available') {
                 if (!s.canApply) {
-                    feedback = UPDATE_ERROR_DETAIL[s.applyDisabledReason] || UPDATE_ERROR_DETAIL['install-location'];
+                    feedback = UPDATE_DETAIL_CODES.has(s.applyDisabledReason)
+                        ? t('updateDetail_' + s.applyDisabledReason)
+                        : t('updateDetail_install-location');
                 } else {
-                    feedback = '现有壁纸、透明度和外观设置将保留';
+                    feedback = t('updateFeedbackKeepSettings');
                 }
             } else if (s.state === 'installed') {
                 feedback = s.persistenceUpdated
-                    ? '含启动持久化脚本变更，后续退出 Antigravity 时可重跑 manage.cjs install'
-                    : '请点击「重新加载插件」以启用新版本';
+                    ? t('updateFeedbackPersistenceUpdated')
+                    : t('updateFeedbackClickReload');
             } else if (s.state === 'reloading') {
-                feedback = 'Sidecar 正在重启；若未自动刷新，请关闭后重新打开本面板';
+                feedback = reloadTimedOut ? t('updateFeedbackReloadTimeout') : t('updateFeedbackReloading');
             }
             updateFeedback.textContent = feedback;
             updateFeedback.classList.toggle('error', feedbackError);
@@ -1874,8 +2423,8 @@
             updateActionBtn.hidden = !canShowAction;
             updateActionBtn.disabled = updateBusy;
             updateActionBtn.textContent = s.state === 'installed'
-                ? '重新加载插件'
-                : (s.state === 'error' ? '重试' : '一键更新');
+                ? t('updateBtnReload')
+                : (s.state === 'error' ? t('updateBtnRetry') : t('updateBtnInstall'));
         }
 
         function pollReloadRecovery(ticket, attempt = 0) {
@@ -1895,7 +2444,8 @@
                 if (attempt + 1 < RELOAD_POLL_MAX_ATTEMPTS) {
                     pollReloadRecovery(ticket, attempt + 1);
                 } else {
-                    updateFeedback.textContent = '插件重启已完成或超时，请关闭并重新打开右侧 Antigravity Background 面板以加载新版本。';
+                    reloadTimedOut = true;
+                    updateFeedback.textContent = t('updateFeedbackReloadTimeout');
                 }
             }, RELOAD_POLL_INTERVAL_MS);
         }
@@ -2014,9 +2564,9 @@
                     box.remove();
                 }
             }
-            copyGithubLinkBtn.textContent = copied ? '已复制' : '复制失败';
+            copyGithubLinkBtn.textContent = copied ? t('copied') : t('copyFailed');
             clearTimeout(updateCopyTimer);
-            updateCopyTimer = setTimeout(() => { copyGithubLinkBtn.textContent = '复制链接'; }, 1500);
+            updateCopyTimer = setTimeout(() => { copyGithubLinkBtn.textContent = t('copyLink'); }, 1500);
         });
 
         return {
@@ -2024,6 +2574,7 @@
             open,
             close,
             cleanup,
+            refreshLocale: () => renderUpdateState(),
             isOpen: () => !updateModal.hidden,
         };
     }
@@ -2051,16 +2602,17 @@
 
     // --- File Upload, Actions & Server Sync ---
 
-    async function decodeImageToCanvas(file, maxSide, { label = '图片', willReadFrequently = false } = {}) {
+    async function decodeImageToCanvas(file, maxSide, { labelKey = 'labelImage', willReadFrequently = false } = {}) {
+        const label = t(labelKey);
         if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-            throw new Error(`请选择 PNG、JPG 或 WebP ${label}。`);
+            throw new Error(t('errFileFormat', { label }));
         }
-        if (file.size > 32 * 1024 * 1024) throw new Error('请选择小于 32 MB 的图片。');
+        if (file.size > 32 * 1024 * 1024) throw new Error(t('errFileTooLarge'));
         let bitmap;
         try {
             bitmap = await createImageBitmap(file);
         } catch {
-            throw new Error(`${label}解析失败，文件可能已损坏或格式不受支持。`);
+            throw new Error(t('errFileDecode', { label }));
         }
         try {
             const ratio = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
@@ -2069,7 +2621,7 @@
             canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
             const readFreq = typeof willReadFrequently === 'function' ? willReadFrequently(canvas) : willReadFrequently;
             const ctx = canvas.getContext('2d', { willReadFrequently: readFreq });
-            if (!ctx) throw new Error(`浏览器绘图上下文不可用，无法处理${label}。`);
+            if (!ctx) throw new Error(t('errCanvasUnavailable', { label }));
             ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
             return { canvas, ctx, bitmap };
         } catch (error) {
@@ -2078,12 +2630,12 @@
         }
     }
 
-    function bindFileUpload(inputEl, { loadingText, errorText, handle }) {
+    function bindFileUpload(inputEl, { loadingKey, errorKey, handle }) {
         const upload = async file => {
             if (!file || inputEl.disabled) return;
             busy = true;
             render();
-            message(loadingText);
+            setLocalizedMessage(loadingKey);
             let didChange = false;
             try {
                 await handle(file);
@@ -2092,7 +2644,7 @@
                 didChange = true;
                 changed();
             } catch (error) {
-                message(error.message || errorText, true);
+                message(localizeBackendText(error.message) || t(errorKey), true);
             } finally {
                 busy = false;
                 inputEl.value = '';
@@ -2119,11 +2671,11 @@
     }
 
     bindFileUpload(imageInput, {
-        loadingText: '正在读取图片…',
-        errorText: '读取图片失败，请重试。',
+        loadingKey: 'statusReadingImage',
+        errorKey: 'statusReadImageFailed',
         async handle(file) {
             const { canvas, ctx, bitmap } = await decodeImageToCanvas(file, 2560, {
-                label: '图片',
+                labelKey: 'labelImage',
                 willReadFrequently: c => c.width <= 512 && c.height <= 512,
             });
             try {
@@ -2151,7 +2703,7 @@
         canvas.width = Math.max(1, Math.round(srcW * ratio));
         canvas.height = Math.max(1, Math.round(srcH * ratio));
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) throw new Error('浏览器绘图上下文不可用，无法处理图标。');
+        if (!ctx) throw new Error(t('errCanvasUnavailable', { label: t('labelIcon') }));
         ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
         const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
         convertToMonochromeMaskRgba(imgData.data, canvas.width, canvas.height, { fullOpacity });
@@ -2190,7 +2742,7 @@
             if (!isIntersecting || !target.isConnected) continue;
             thumbnailObserver.unobserve(target);
             void loadThumbnail(target).catch(() => {
-                target.alt = '图标读取失败';
+                target.alt = t('iconReadFailedAlt');
                 target.closest('.icon-library-card')?.removeAttribute('data-signature');
             });
         }
@@ -2198,7 +2750,7 @@
 
     function renderIconLibrary() {
         if (iconLibraryDir) {
-            iconLibraryPath.textContent = '存放位置：' + iconLibraryDir;
+            iconLibraryPath.textContent = t('iconLibraryPathPrefix') + iconLibraryDir;
             iconLibraryPath.hidden = false;
         } else {
             iconLibraryPath.hidden = true;
@@ -2206,10 +2758,21 @@
         iconLibraryEmpty.hidden = iconLibraryItems.length > 0;
         const existing = new Map([...iconLibraryGrid.children].map(card => [card.dataset.id, card]));
         const frag = document.createDocumentFragment();
+        const delTitle = t('iconLibraryDeleteTitle');
+        const useAppText = t('iconLibraryUseApp');
+        const useHomeText = t('iconLibraryUseHome');
         for (const item of iconLibraryItems) {
             const previous = existing.get(item.id);
             if (previous && previous.dataset.signature === item.signature) {
                 existing.delete(item.id);
+                const prevDel = previous.querySelector('.icon-library-del');
+                if (prevDel) {
+                    prevDel.title = delTitle;
+                    prevDel.setAttribute('aria-label', t('iconLibraryDeleteAria', { name: item.name }));
+                }
+                const prevBtns = previous.querySelectorAll('.icon-library-actions button');
+                if (prevBtns[0]) prevBtns[0].textContent = useAppText;
+                if (prevBtns[1]) prevBtns[1].textContent = useHomeText;
                 frag.append(previous);
                 continue;
             }
@@ -2234,8 +2797,8 @@
             const delBtn = document.createElement('button');
             delBtn.type = 'button';
             delBtn.className = 'icon-library-del';
-            delBtn.title = '从图标库删除';
-            delBtn.setAttribute('aria-label', '删除 ' + item.name);
+            delBtn.title = delTitle;
+            delBtn.setAttribute('aria-label', t('iconLibraryDeleteAria', { name: item.name }));
             delBtn.textContent = '×';
             delBtn.addEventListener('click', () => { void deleteLibraryIcon(item.id); });
             top.append(thumb, nameEl, delBtn);
@@ -2244,11 +2807,11 @@
             actions.className = 'icon-library-actions';
             const useAppBtn = document.createElement('button');
             useAppBtn.type = 'button';
-            useAppBtn.textContent = '左上角';
+            useAppBtn.textContent = useAppText;
             useAppBtn.addEventListener('click', () => { void applyLibraryIcon(item, 'appLogoImage'); });
             const useHomeBtn = document.createElement('button');
             useHomeBtn.type = 'button';
-            useHomeBtn.textContent = '中央';
+            useHomeBtn.textContent = useHomeText;
             useHomeBtn.addEventListener('click', () => { void applyLibraryIcon(item, 'homeLogoImage'); });
             actions.append(useAppBtn, useHomeBtn);
 
@@ -2274,7 +2837,7 @@
         try {
             applyIconLibraryResponse(await request('GET', undefined, '/api/icons?metadataOnly=1'));
         } catch (error) {
-            message('读取图标库失败：' + error.message, true);
+            message(t('statusLoadIconsFailed', { err: localizeBackendText(error.message) }), true);
         } finally {
             iconLibraryBusy = false;
             syncIconLibraryButtons();
@@ -2285,7 +2848,7 @@
         if (busy || saving || iconLibraryBusy) return;
         busy = true;
         render();
-        message('正在应用已存图标…');
+        setLocalizedMessage('statusApplyingIcon');
         let didChange = false;
         try {
             const img = await readLibraryImage(item.id);
@@ -2302,7 +2865,7 @@
             didChange = true;
             changed();
         } catch (error) {
-            message(error.message || '应用已存图标失败。', true);
+            message(localizeBackendText(error.message) || t('statusApplyIconFailed'), true);
         } finally {
             busy = false;
             if (!didChange) render();
@@ -2316,7 +2879,7 @@
         try {
             applyIconLibraryResponse(await request('POST', { id, metadataOnly: true }, '/api/icons/delete'));
         } catch (error) {
-            message(error.message || '删除图标失败。', true);
+            message(localizeBackendText(error.message) || t('statusDeleteIconFailed'), true);
         } finally {
             iconLibraryBusy = false;
             syncIconLibraryButtons();
@@ -2330,11 +2893,11 @@
         [homeLogoInput, 'homeLogoImage', 512],
     ]) {
         bindFileUpload(inputEl, {
-            loadingText: '正在转换单色图标…',
-            errorText: '读取图标失败，请重试。',
+            loadingKey: 'statusConvertingIcon',
+            errorKey: 'statusReadIconFailed',
             async handle(file) {
                 const { bitmap } = await decodeImageToCanvas(file, maxSide, {
-                    label: '图标',
+                    labelKey: 'labelIcon',
                     willReadFrequently: true,
                 });
                 try {
@@ -2354,7 +2917,7 @@
 
     retryLoad.addEventListener('click', () => {
         if (ready || syncInFlight) return;
-        message('正在重新读取设置…');
+        setLocalizedMessage('statusReloadingSettings');
         void syncFromServer({ initial: true });
     });
 
@@ -2362,21 +2925,20 @@
         if (repairingShortcuts) return;
         repairingShortcuts = true;
         render();
-        message('正在检查并修复 Antigravity 快捷方式…', false, false, { sticky: true });
+        setLocalizedMessage('statusRepairingShortcuts', null, false, false, { sticky: true });
         try {
             const res = await request('POST', {}, '/api/repair-shortcuts');
-            const asarTip = res.asarPatched
-                ? ''
-                : '；也可退出后运行一次 Antigravity-UI.cmd / manage.cjs install 开启全局启动持久化';
+            const tip = res.asarPatched ? '' : t('statusRepairAsarTip');
             if (res.repaired > 0) {
-                message('已为 ' + res.repaired + ' 个快捷方式（共 ' + res.total + ' 个）补充调试端口参数。请完全退出后通过快捷方式重启 Antigravity' + asarTip + '。', false, false, { sticky: true });
+                setLocalizedMessage('statusRepairDone', { repaired: res.repaired, total: res.total, tip }, false, false, { sticky: true });
             } else if (res.total > 0) {
-                message('已找到 ' + res.total + ' 个快捷方式且参数完整。请完全退出后改由桌面或开始菜单快捷方式重启 Antigravity' + asarTip + '。', false, false, { sticky: true });
+                setLocalizedMessage('statusRepairReady', { total: res.total, tip }, false, false, { sticky: true });
             } else {
-                message('未找到 Antigravity 快捷方式，请退出后运行 manage.cjs install 或在快捷方式末尾追加 --remote-debugging-port=0 --remote-debugging-address=127.0.0.1。', true, false, { sticky: true });
+                setLocalizedMessage('statusRepairNone', null, true, false, { sticky: true });
             }
         } catch (error) {
-            message('修复失败：' + error.message, true, false, { sticky: true });
+            const err = localizeBackendText(error.message);
+            message(t('statusRepairFailed', { err }), true, false, { sticky: true, spec: { key: 'statusRepairFailed', vars: { err }, rawErr: error.message, error: true, runtimeNotice: false, sticky: true } });
         } finally {
             repairingShortcuts = false;
             render();
@@ -2393,7 +2955,7 @@
         saving = true;
         actionRevision = revision;
         render();
-        message('正在还原…');
+        setLocalizedMessage('statusRestoring');
         let synced = false;
         try {
             const result = await enqueue(() => request('POST', {}, '/api/preview/discard'));
@@ -2401,9 +2963,17 @@
             recordServerMedia(result);
             hasDraft = result.hasDraft;
             revision++;
-            message('已还原已保存设置。' + (result.runtime.error ? ' 背景连接提示：' + result.runtime.error : ''), false, Boolean(result.runtime.error));
+            if (result.runtime.error) {
+                const err = localizeBackendText(result.runtime.error);
+                message(t('statusRestoredWithHint', { err }), false, true, { spec: { key: 'statusRestoredWithHint', vars: { err }, rawErr: result.runtime.error, error: false, runtimeNotice: true, sticky: false } });
+            } else {
+                setLocalizedMessage('statusRestored', null, false, false);
+            }
             synced = true;
-        } catch (error) { message('还原失败：' + error.message, true); }
+        } catch (error) {
+            const err = localizeBackendText(error.message);
+            message(t('statusRestoreFailed', { err }), true, false, { spec: { key: 'statusRestoreFailed', vars: { err }, rawErr: error.message, error: true, runtimeNotice: false, sticky: false } });
+        }
         finally {
             busy = false;
             saving = false;
@@ -2424,7 +2994,7 @@
         saving = true;
         actionRevision = submitted;
         render();
-        message('正在保存…');
+        setLocalizedMessage('statusSaving');
         let synced = false;
         try {
             const result = await enqueue(() => postSettings('/api/settings', snapshot));
@@ -2438,11 +3008,17 @@
                 }
                 synced = true;
             }
-            const hint = submitted === revision ? '已保存。' : '已保存，当前还有新的调整。';
-            message(hint + (result.runtime.error ? ' 背景连接提示：' + result.runtime.error : ' 背景已应用。'), false, Boolean(result.runtime.error));
+            const exact = submitted === revision;
+            if (result.runtime.error) {
+                const err = localizeBackendText(result.runtime.error);
+                const key = exact ? 'statusSavedWithHint' : 'statusSavedMoreEditsWithHint';
+                message(t(key, { err }), false, true, { spec: { key, vars: { err }, rawErr: result.runtime.error, error: false, runtimeNotice: true, sticky: false } });
+            } else {
+                setLocalizedMessage(exact ? 'statusSavedApplied' : 'statusSavedMoreEdits', null, false, false);
+            }
             if (submitted !== revision) previewQueued = true;
         } catch (error) {
-            message(error.message, true);
+            message(localizeBackendText(error.message), true);
             if (hasDraft && (hadPendingPreview || submitted !== revision)) {
                 previewQueued = true;
                 keepStatusAfterPreview = true;
@@ -2494,28 +3070,31 @@
                 revision++;
                 if (hasDraft) {
                     if (runtimeError || !repairNoticeActive) {
-                        message('实时预览 · 未保存' + (runtimeError ? '（' + result.runtime.error + '）' : ''), runtimeError, runtimeError);
+                        if (runtimeError) setRuntimeErrorMessage(result.runtime.error, { draftPrefix: true, error: true });
+                        else setLocalizedMessage('statusDraft', null, false, false);
                     }
                 } else if (runtimeError) {
-                    message(result.runtime.error, false, true);
+                    setRuntimeErrorMessage(result.runtime.error, { draftPrefix: false, error: false });
                 } else if (!repairNoticeActive) {
                     message('');
                 }
             } else if (!initial) {
                 if (runtimeError) {
                     if (hasDraft) {
-                        message('实时预览 · 未保存（' + result.runtime.error + '）', true, true);
+                        setRuntimeErrorMessage(result.runtime.error, { draftPrefix: true, error: true });
                     } else if (hasRuntimeNotice || !status.textContent) {
-                        message(result.runtime.error, false, true);
+                        setRuntimeErrorMessage(result.runtime.error, { draftPrefix: false, error: false });
                     }
                 } else if (!repairNoticeActive && (hasRuntimeNotice || status.classList.contains('error'))) {
-                    message(hasDraft ? '实时预览 · 未保存' : '');
+                    if (hasDraft) setLocalizedMessage('statusDraft', null, false, false);
+                    else message('');
                 }
             }
         } catch (error) {
             if (initial) {
                 initFailed = true;
-                message('读取失败：' + error.message, true);
+                const err = localizeBackendText(error.message);
+                message(t('statusLoadFailed', { err }), true, false, { spec: { key: 'statusLoadFailed', vars: { err }, rawErr: error.message, error: true, runtimeNotice: false, sticky: false } });
             }
         } finally {
             syncInFlight = false;

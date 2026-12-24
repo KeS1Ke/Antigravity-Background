@@ -109,8 +109,10 @@
         }
         const mode = input.mode ?? 'fit';
         const theme = input.theme ?? 'system';
+        const language = input.language ?? 'zh-CN';
         if (!['fill', 'stretch', 'fit', 'tile'].includes(mode)) throw new Error('图片布局无效。');
         if (!['system', 'light', 'dark'].includes(theme)) throw new Error('界面主题无效。');
+        if (!['zh-CN', 'en'].includes(language)) throw new Error('界面语言无效。');
         const sidebarCover = typeof input.sidebarCover === 'boolean' ? input.sidebarCover : input.sidebarTransparent !== true;
         const composerCover = typeof input.composerCover === 'boolean'
             ? input.composerCover
@@ -137,7 +139,7 @@
         }
         const { imageWidth, imageHeight } = clampDimensions(input.imageWidth, input.imageHeight, 512, 512);
         const normalized = {
-            ...options, ...colors, image, imageColor, mode, theme, enabled: input.enabled !== false,
+            ...options, ...colors, image, imageColor, mode, theme, language, enabled: input.enabled !== false,
             syncDialogSurfaces,
             leftSidebarCover: input.leftSidebarCover !== false,
             sidebarCover,

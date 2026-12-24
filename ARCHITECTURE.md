@@ -85,7 +85,7 @@ stateDiagram-v2
 | `GET /api/settings` | 触发外部变更检查 `syncStore()`，返回当前活动配置（`draft \|\| store.settings`）、`hasDraft`、`imageHash`、`appLogoHash`、`homeLogoHash` 与 `runtime` 健康状态。 |
 | `POST /api/preview` | 校验并更新内存预览草稿 `draft`；支持省略 `image`/`appLogoImage`/`homeLogoImage` 并传对应 hash（任一未命中缓存返回 `409 IMAGE_CACHE_MISS`）；携带 `compactResponse: true` 时响应可省略与已确认 hash 匹配的媒体字段；仅在样式变化或待刷新时触发宿主更新。 |
 | `POST /api/preview/discard` | 清空内存 `draft`，恢复 `store.settings` 对应外观并强制发现宿主窗口刷新，返回完整配置与三媒体 hash。 |
-| `POST /api/settings` | 经 `SettingsStore.save()` 原子写入 `settings.json`（同步将已配置自定义图标备份至 `data/icons/`）并清空 `draft`；支持三媒体 hash 省略与 `compactResponse: true`；在 `settingsError` 损坏状态下要求提交完整键集方可修复。 |
+| `POST /api/settings` | 经 `SettingsStore.save()` 原子写入 `settings.json`（同步将已配置自定义图标备份至 `data/icons/`）并清空 `draft`；支持 `languageOnly: true` 仅持久化面板语言而不提交未保存壁纸草稿或触发宿主 CDP 重渲染；支持三媒体 hash 省略与 `compactResponse: true`；在 `settingsError` 损坏状态下要求提交完整键集方可修复。 |
 | `GET /api/icons` | 按修改时间倒序列出最近 48 个 PNG / JPG / WebP。面板通过 `metadataOnly=1` 只读取元数据，旧客户端仍可读取含图片的列表。 |
 | `POST /api/icons/read` | 按文件名读取单个图标。面板按可见性生成缩略图，选用时读取原图。 |
 | `POST /api/icons` | 校验并按内容哈希去重后原子保存个性化图标文件至 `data/icons/`，返回新条目与最新列表。上传和删除可传入 `metadataOnly: true` 仅返回列表元数据。 |

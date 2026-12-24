@@ -27,6 +27,9 @@ const expectedImageHash = createHash('sha256').update(settings.image).digest('he
 assert.equal(appearance.normalize({ sidebarTransparent: true }).sidebarCover, false);
 assert.equal(appearance.normalize({ composerOpacity: 500 }).composerOpacity, 100);
 assert.equal(appearance.normalize().composerOuterColor, '');
+assert.equal(appearance.normalize().language, 'zh-CN');
+assert.equal(appearance.normalize({ language: 'en' }).language, 'en');
+assert.throws(() => appearance.normalize({ language: 'fr' }), /语言/);
 assert.equal(appearance.normalize().overviewOuterColor, '');
 assert.equal(appearance.normalize().overviewInnerColor, '');
 assert.equal(appearance.normalize().composerLayered, true);
@@ -853,6 +856,47 @@ try {
 
     await panel("document.querySelector('#tab-personalize').click()");
     assert.equal(await panel("document.querySelector('#panel-personalize').hidden"), false);
+
+    // Bilingual Chinese / English switching (header quick button + #language select, instant persistence without committing unsaved draft)
+    assert.equal(await panel("document.documentElement.lang"), 'zh-CN');
+    assert.equal(await panel("document.querySelector('#toggle-language').textContent.trim()"), 'EN');
+    assert.equal(await panel("document.querySelector('#language').value"), 'zh-CN');
+    // Switch to English while a live preview draft is active -> language persists to settings.json while unsaved draft stays intact
+    await panel("(()=>{const o=document.querySelector('#wallpaper-opacity');o.value=55;o.dispatchEvent(new Event('input'));})()");
+    await until(() => panel("!document.querySelector('#discard').disabled"), 'Draft did not activate before language toggle');
+    await panel("document.querySelector('#toggle-language').click()");
+    await until(async () => JSON.parse(await readFile(join(data, 'settings.json'), 'utf8')).language === 'en', 'Header language toggle did not persist language=en to settings.json');
+    assert.equal(JSON.parse(await readFile(join(data, 'settings.json'), 'utf8')).opacity, 40, 'Instant language persistence must not commit unsaved wallpaper draft');
+    const enState = await panel(`(() => ({
+        lang: document.documentElement.lang,
+        btn: document.querySelector('#toggle-language').textContent.trim(),
+        sel: document.querySelector('#language').value,
+        tabs: [...document.querySelectorAll('.category-tab[role=tab]')].map(t => t.textContent.trim()),
+        saveText: document.querySelector('#save').textContent.trim(),
+        discardDisabled: document.querySelector('#discard').disabled,
+        xLabel: document.querySelector('label[for="wallpaper-x"]').textContent.trim(),
+        sampleGreeting: document.querySelector('#preview .sample-chat b').textContent.trim(),
+    }))()`);
+    assert.equal(enState.lang, 'en');
+    assert.equal(enState.btn, '中');
+    assert.equal(enState.sel, 'en');
+    assert.deepEqual(enState.tabs, ['Wallpaper', 'Sidebars', 'Surfaces', 'Personalize']);
+    assert.equal(enState.saveText, 'Save');
+    assert.equal(enState.discardDisabled, false, 'Unsaved draft must remain discardable after toggling language');
+    assert.equal(enState.xLabel, 'Position X');
+    assert.equal(enState.sampleGreeting, 'How can I help?');
+    await panelClient.command('Page.reload');
+    await waitReady('English panel did not reload');
+    assert.equal(await panel("document.documentElement.lang"), 'en', 'Persisted English language must survive reload');
+    assert.equal(await panel("document.querySelector('#save').textContent.trim()"), 'Save');
+    await panel("document.querySelector('#discard').click()");
+    await until(() => panel("document.querySelector('#status').textContent.includes('Saved settings restored') && document.querySelector('#discard').disabled"), 'English discard did not restore saved settings');
+    await panel("(()=>{document.querySelector('#tab-personalize').click();const l=document.querySelector('#language');l.value='zh-CN';l.dispatchEvent(new Event('change'));})()");
+    await until(async () => JSON.parse(await readFile(join(data, 'settings.json'), 'utf8')).language === 'zh-CN', 'Language select did not persist zh-CN back to settings.json');
+    assert.equal(await panel("document.documentElement.lang"), 'zh-CN');
+    assert.equal(await panel("document.querySelector('#save').textContent.trim()"), '保存设置');
+    assert.equal(await panel("document.querySelector('#discard').disabled"), true, 'Switching language cleanly without draft must not leave dirty draft');
+
     assert.equal(await panel("document.querySelector('#wallpaper-homeLogoSize').disabled"), false);
     await panel("document.querySelector('#home-logo-hidden').click()");
     assert.equal(await panel("document.querySelector('#wallpaper-homeLogoSize').disabled"), true);

@@ -19,56 +19,57 @@
                 <g fill="none" stroke="url(#mark)" stroke-width="1.6"><rect x="5" y="6" width="17" height="14" rx="3"/><rect x="10" y="11" width="17" height="15" rx="3" fill="#35427a"/><path d="m11 23 5-5 3 3 3-3 4 4"/></g>
                 <circle cx="21.5" cy="15.5" r="1.6" fill="#a3dcff"/>
             </svg>
-            <h1>背景设置</h1>
+            <h1 data-i18n="headerTitle">背景设置</h1>
             <span id="plugin-version" class="version-badge" hidden></span>
         </div>
         <div class="header-actions">
-            <a id="github-link" class="header-icon-link" href="https://github.com/KeS1Ke/Antigravity-Background" target="_blank" rel="noopener noreferrer" title="打开 GitHub 仓库" aria-label="打开 GitHub 仓库">
+            <a id="github-link" class="header-icon-link" href="https://github.com/KeS1Ke/Antigravity-Background" target="_blank" rel="noopener noreferrer" title="打开 GitHub 仓库" aria-label="打开 GitHub 仓库" data-i18n-title="openGithubRepo" data-i18n-aria="openGithubRepo">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.5a6.5 6.5 0 0 0-2.05 12.67c.32.06.44-.14.44-.31v-1.1c-1.8.39-2.18-.87-2.18-.87-.3-.75-.72-.95-.72-.95-.59-.4.04-.39.04-.39.65.05 1 .67 1 .67.58 1 1.52.71 1.89.54.06-.42.23-.71.41-.87-1.44-.16-2.95-.72-2.95-3.2 0-.71.25-1.28.67-1.74-.07-.16-.29-.82.06-1.71 0 0 .55-.18 1.79.67a6.2 6.2 0 0 1 3.26 0c1.24-.85 1.79-.67 1.79-.67.35.89.13 1.55.06 1.71.42.46.67 1.03.67 1.74 0 2.49-1.51 3.04-2.96 3.2.23.2.44.6.44 1.21v1.79c0 .17.12.37.44.31A6.5 6.5 0 0 0 8 1.5Z"/></svg>
             </a>
-            <button id="check-update" aria-label="检查更新" type="button" class="header-update-btn" title="检查 GitHub 仓库更新">
+            <button id="toggle-language" type="button" class="header-lang-btn" title="切换为 English" aria-label="切换为 English" disabled>EN</button>
+            <button id="check-update" aria-label="检查更新" type="button" class="header-update-btn" title="检查 GitHub 仓库更新" data-i18n-title="checkUpdateTitle" data-i18n-aria="checkUpdate">
                 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12.5 6a4.8 4.8 0 1 0 0 4M12.5 2.5V6H9"/></svg>
-                <span>检查更新</span>
+                <span data-i18n="checkUpdate">检查更新</span>
             </button>
-            <label class="switch master-switch"><input id="enabled" type="checkbox" role="switch" aria-label="启用背景" disabled><span>启用</span></label>
+            <label class="switch master-switch"><input id="enabled" type="checkbox" role="switch" aria-label="启用背景" data-i18n-aria="enableBackgroundAria" disabled><span data-i18n="enableLabel">启用</span></label>
         </div>
     </header>
     <main>
         <section class="card preview-panel" aria-labelledby="preview-heading">
             <div class="section-label">
-                <h2 id="preview-heading">实时预览</h2>
+                <h2 id="preview-heading" data-i18n="livePreviewHeading">实时预览</h2>
                 <div class="preview-header-meta">
                     <span id="mode-label">适应</span>
-                    <button id="quick-drag-preview" type="button" title="放大预览" aria-label="放大预览" data-open-drag-preview disabled>
+                    <button id="quick-drag-preview" type="button" title="放大预览" aria-label="放大预览" data-i18n-title="expandPreview" data-i18n-aria="expandPreview" data-open-drag-preview disabled>
                         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg>
                     </button>
                 </div>
             </div>
-            <div id="preview" class="preview" role="img" aria-label="Antigravity 完整窗口外观示意预览：顶部栏、左侧导航、聊天区、会话窗口、Overview 面板与右侧栏，点击区域可跳转对应设置">
-                <span id="empty">选择图片或拖放到这里</span>
+            <div id="preview" class="preview" role="img" aria-label="Antigravity 完整窗口外观示意预览：顶部栏、左侧导航、聊天区、会话窗口、Overview 面板与右侧栏，点击区域可跳转对应设置" data-i18n-aria="previewAria">
+                <span id="empty" data-i18n="emptyHint">选择图片或拖放到这里</span>
             </div>
             <div class="image-summary">
                 <span id="image-thumbnail"></span>
-                <div><strong>当前图片</strong><span id="image-info">PNG / JPG / WebP</span></div>
+                <div><strong data-i18n="currentImage">当前图片</strong><span id="image-info">PNG / JPG / WebP</span></div>
             </div>
             <div class="image-actions">
                 <label class="file-button"><span id="choose-label">选择图片</span><input id="image" type="file" accept="image/png,image/jpeg,image/webp" disabled></label>
-                <button id="remove" type="button" disabled>移除</button>
-                <button id="open-drag-preview" type="button" class="open-preview-button" data-open-drag-preview disabled>拖拽调整</button>
+                <button id="remove" type="button" data-i18n="remove" disabled>移除</button>
+                <button id="open-drag-preview" type="button" class="open-preview-button" data-i18n="dragAdjust" data-open-drag-preview disabled>拖拽调整</button>
             </div>
         </section>
-        <section class="settings-list" aria-label="设置分类">
+        <section class="settings-list" aria-label="设置分类" data-i18n-aria="settingsCategories">
             <div class="card category-bar">
-                <button type="button" class="category-nav" data-scroll-dir="-1" aria-label="向左滚动分类" tabindex="-1" hidden>
+                <button type="button" class="category-nav" data-scroll-dir="-1" aria-label="向左滚动分类" data-i18n-aria="scrollLeft" tabindex="-1" hidden>
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8 10 12.5"/></svg>
                 </button>
-                <div id="category-tabs" class="category-tabs" role="tablist" aria-label="设置分类">
-                    <button id="tab-wallpaper" type="button" role="tab" class="category-tab" data-category="wallpaper" aria-controls="panel-wallpaper" aria-selected="true" tabindex="0"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h14v14H3z M3 14l5-5 4 4 2-2 3 3 M13 7h.5"/></svg>壁纸</button>
-                    <button id="tab-sidebars" type="button" role="tab" class="category-tab" data-category="sidebars" aria-controls="panel-sidebars" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4h16v12H2z M7 4v12 M14 4v12"/></svg>侧栏</button>
-                    <button id="tab-surfaces" type="button" role="tab" class="category-tab" data-category="surfaces" aria-controls="panel-surfaces" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h14v11H9l-4 3v-3H3z M6 7h8 M6 10h5"/></svg>会话浮层</button>
-                    <button id="tab-personalize" type="button" role="tab" class="category-tab" data-category="personalize" aria-controls="panel-personalize" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h4m4 0h6 M3 14h8m4 0h2 M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M11 14a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>个性化</button>
+                <div id="category-tabs" class="category-tabs" role="tablist" aria-label="设置分类" data-i18n-aria="settingsCategories">
+                    <button id="tab-wallpaper" type="button" role="tab" class="category-tab" data-category="wallpaper" aria-controls="panel-wallpaper" aria-selected="true" tabindex="0"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h14v14H3z M3 14l5-5 4 4 2-2 3 3 M13 7h.5"/></svg><span data-i18n="tabWallpaper">壁纸</span></button>
+                    <button id="tab-sidebars" type="button" role="tab" class="category-tab" data-category="sidebars" aria-controls="panel-sidebars" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4h16v12H2z M7 4v12 M14 4v12"/></svg><span data-i18n="tabSidebars">侧栏</span></button>
+                    <button id="tab-surfaces" type="button" role="tab" class="category-tab" data-category="surfaces" aria-controls="panel-surfaces" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h14v11H9l-4 3v-3H3z M6 7h8 M6 10h5"/></svg><span data-i18n="tabSurfaces">会话浮层</span></button>
+                    <button id="tab-personalize" type="button" role="tab" class="category-tab" data-category="personalize" aria-controls="panel-personalize" aria-selected="false" tabindex="-1"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h4m4 0h6 M3 14h8m4 0h2 M7 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M11 14a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg><span data-i18n="tabPersonalize">个性化</span></button>
                 </div>
-                <button type="button" class="category-nav" data-scroll-dir="1" aria-label="向右滚动分类" tabindex="-1" hidden>
+                <button type="button" class="category-nav" data-scroll-dir="1" aria-label="向右滚动分类" data-i18n-aria="scrollRight" tabindex="-1" hidden>
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
                 </button>
             </div>
@@ -76,27 +77,27 @@
                 <section id="panel-wallpaper" class="settings-panel" role="tabpanel" aria-labelledby="tab-wallpaper" data-category="wallpaper">
                     <div class="panel-group">
                         <div class="panel-group-header">
-                            <h3 class="panel-group-title">布局模式</h3>
+                            <h3 class="panel-group-title" data-i18n="layoutModeTitle">布局模式</h3>
                         </div>
-                        <div class="modes" role="group" aria-label="图片布局">
-                            <button type="button" data-mode="fill" disabled><span class="mode-icon fill"></span>填充</button>
-                            <button type="button" data-mode="stretch" disabled><span class="mode-icon stretch"></span>拉伸</button>
-                            <button type="button" data-mode="fit" disabled><span class="mode-icon fit"></span>适应</button>
-                            <button type="button" data-mode="tile" disabled><span class="mode-icon tile"></span>平铺</button>
+                        <div class="modes" role="group" aria-label="图片布局" data-i18n-aria="imageLayoutAria">
+                            <button type="button" data-mode="fill" disabled><span class="mode-icon fill"></span><span data-i18n="modeFill">填充</span></button>
+                            <button type="button" data-mode="stretch" disabled><span class="mode-icon stretch"></span><span data-i18n="modeStretch">拉伸</span></button>
+                            <button type="button" data-mode="fit" disabled><span class="mode-icon fit"></span><span data-i18n="modeFit">适应</span></button>
+                            <button type="button" data-mode="tile" disabled><span class="mode-icon tile"></span><span data-i18n="modeTile">平铺</span></button>
                         </div>
                     </div>
                     <div class="panel-group">
                         <div class="panel-group-header">
-                            <h3 class="panel-group-title">位置与构图</h3>
+                            <h3 class="panel-group-title" data-i18n="positionFramingTitle">位置与构图</h3>
                             <div class="panel-header-actions">
-                                <button id="reset" type="button" class="text-button" disabled>重置参数</button>
+                                <button id="reset" type="button" class="text-button" data-i18n="resetParams" disabled>重置参数</button>
                             </div>
                         </div>
                         <div id="controls-position" class="surface-controls"></div>
                     </div>
                     <div class="panel-group">
                         <div class="panel-group-header">
-                            <h3 class="panel-group-title">画面效果</h3>
+                            <h3 class="panel-group-title" data-i18n="visualEffectsTitle">画面效果</h3>
                         </div>
                         <div id="controls-visual" class="surface-controls"></div>
                     </div>
@@ -104,20 +105,20 @@
                 <section id="panel-sidebars" class="settings-panel" role="tabpanel" aria-labelledby="tab-sidebars" data-category="sidebars" hidden>
                     <div id="group-left-sidebar" class="panel-group" data-surface-group="leftSidebar">
                         <div class="panel-group-header">
-                            <h3 class="panel-group-title">左侧边栏</h3>
+                            <h3 class="panel-group-title" data-i18n="leftSidebarTitle">左侧边栏</h3>
                         </div>
                         <div class="surface-toggles">
-                            <label class="switch"><input id="left-sidebar-cover" type="checkbox" disabled> 显示底色</label>
+                            <label class="switch"><input id="left-sidebar-cover" type="checkbox" disabled> <span data-i18n="showBackgroundFill">显示底色</span></label>
                         </div>
                         <div id="left-sidebar-controls" class="surface-controls"></div>
                     </div>
                     <div id="group-sidebar" class="panel-group" data-surface-group="sidebar">
                         <div class="panel-group-header">
-                            <h3 class="panel-group-title">右侧面板</h3>
-                            <span class="panel-group-hint">含第三方插件面板与本设置页</span>
+                            <h3 class="panel-group-title" data-i18n="rightSidebarTitle">右侧面板</h3>
+                            <span class="panel-group-hint" data-i18n="rightSidebarHint">含第三方插件面板与本设置页</span>
                         </div>
                         <div class="surface-toggles">
-                            <label class="switch"><input id="sidebar-cover" type="checkbox" disabled> 显示底色</label>
+                            <label class="switch"><input id="sidebar-cover" type="checkbox" disabled> <span data-i18n="showBackgroundFill">显示底色</span></label>
                         </div>
                         <div id="sidebar-controls" class="surface-controls"></div>
                     </div>
@@ -125,57 +126,57 @@
                 <section id="panel-surfaces" class="settings-panel" role="tabpanel" aria-labelledby="tab-surfaces" data-category="surfaces" hidden>
                     <div id="group-composer" class="panel-group" data-surface-group="composer">
                         <div class="panel-group-header">
-                            <h3 class="panel-group-title">会话窗口</h3>
-                            <span class="panel-group-hint">输入框 · 对话框 · 侧边跳转与悬停预览框</span>
+                            <h3 class="panel-group-title" data-i18n="conversationWindowTitle">会话窗口</h3>
+                            <span class="panel-group-hint" data-i18n="conversationWindowHint">输入框 · 对话框 · 侧边跳转与悬停预览框</span>
                         </div>
                         <div class="surface-toggles">
-                            <label class="switch"><input id="composer-layered" type="checkbox" disabled> 原版分层级感</label>
-                            <label class="switch"><input id="composer-cover" type="checkbox" disabled> 显示底色</label>
-                            <label class="switch"><input type="checkbox" data-sync-dialog-surfaces="composer" disabled> 同时应用于左侧栏选中会话</label>
+                            <label class="switch"><input id="composer-layered" type="checkbox" disabled> <span data-i18n="layeredDepth">原版分层级感</span></label>
+                            <label class="switch"><input id="composer-cover" type="checkbox" disabled> <span data-i18n="showBackgroundFill">显示底色</span></label>
+                            <label class="switch"><input type="checkbox" data-sync-dialog-surfaces="composer" disabled> <span data-i18n="syncSelectedRowToggle">同时应用于左侧栏选中会话</span></label>
                         </div>
                         <div class="color-controls">
-                            <div class="color-row"><label for="composerOuterColor">外圈颜色</label><input id="composerOuterColor" type="color" value="#131313" disabled><button type="button" data-reset-color="composerOuterColor" class="text-button" disabled>默认</button></div>
-                            <div class="color-row"><label for="composerInnerColor">内部颜色</label><input id="composerInnerColor" type="color" value="#131313" disabled><button type="button" data-reset-color="composerInnerColor" class="text-button" disabled>默认</button></div>
+                            <div class="color-row"><label for="composerOuterColor" data-i18n="outerColor">外圈颜色</label><input id="composerOuterColor" type="color" value="#131313" disabled><button type="button" data-reset-color="composerOuterColor" class="text-button" data-i18n="colorDefault" disabled>默认</button></div>
+                            <div class="color-row"><label for="composerInnerColor" data-i18n="innerColor">内部颜色</label><input id="composerInnerColor" type="color" value="#131313" disabled><button type="button" data-reset-color="composerInnerColor" class="text-button" data-i18n="colorDefault" disabled>默认</button></div>
                         </div>
                         <div id="composer-controls" class="surface-controls"></div>
                     </div>
                     <div id="group-selected-row" class="panel-group" data-surface-group="selectedRow">
                         <div id="selected-row-synced-bar" class="sync-collapsed-bar">
                             <div class="sync-collapsed-copy">
-                                <span class="panel-group-title">左侧栏选中会话</span>
-                                <span class="sync-badge">已与会话窗口同步</span>
+                                <span class="panel-group-title" data-i18n="selectedRowTitle">左侧栏选中会话</span>
+                                <span class="sync-badge" data-i18n="syncedWithComposerBadge">已与会话窗口同步</span>
                             </div>
-                            <button id="selected-row-unsync" type="button" class="text-button accent-text-btn" disabled>独立调整</button>
+                            <button id="selected-row-unsync" type="button" class="text-button accent-text-btn" data-i18n="adjustIndependently" disabled>独立调整</button>
                         </div>
                         <div id="selected-row-independent" hidden>
                             <div class="panel-group-header">
-                                <h3 class="panel-group-title">左侧栏选中会话</h3>
+                                <h3 class="panel-group-title" data-i18n="selectedRowTitle">左侧栏选中会话</h3>
                                 <div class="panel-header-actions">
-                                    <button id="selected-row-sync-to-composer" type="button" class="text-button accent-text-btn" disabled>同步至会话窗口</button>
+                                    <button id="selected-row-sync-to-composer" type="button" class="text-button accent-text-btn" data-i18n="syncToComposer" disabled>同步至会话窗口</button>
                                 </div>
                             </div>
                             <div class="surface-toggles">
-                                <label class="switch"><input id="selected-row-layered" type="checkbox" disabled> 原版分层级感</label>
-                                <label class="switch"><input id="selected-row-cover" type="checkbox" disabled> 显示底色</label>
+                                <label class="switch"><input id="selected-row-layered" type="checkbox" disabled> <span data-i18n="layeredDepth">原版分层级感</span></label>
+                                <label class="switch"><input id="selected-row-cover" type="checkbox" disabled> <span data-i18n="showBackgroundFill">显示底色</span></label>
                             </div>
                             <div class="color-controls">
-                                <div class="color-row"><label for="selectedRowOuterColor">外圈颜色</label><input id="selectedRowOuterColor" type="color" value="#131313" disabled><button type="button" data-reset-color="selectedRowOuterColor" class="text-button" disabled>默认</button></div>
-                                <div class="color-row"><label for="selectedRowInnerColor">内部颜色</label><input id="selectedRowInnerColor" type="color" value="#131313" disabled><button type="button" data-reset-color="selectedRowInnerColor" class="text-button" disabled>默认</button></div>
+                                <div class="color-row"><label for="selectedRowOuterColor" data-i18n="outerColor">外圈颜色</label><input id="selectedRowOuterColor" type="color" value="#131313" disabled><button type="button" data-reset-color="selectedRowOuterColor" class="text-button" data-i18n="colorDefault" disabled>默认</button></div>
+                                <div class="color-row"><label for="selectedRowInnerColor" data-i18n="innerColor">内部颜色</label><input id="selectedRowInnerColor" type="color" value="#131313" disabled><button type="button" data-reset-color="selectedRowInnerColor" class="text-button" data-i18n="colorDefault" disabled>默认</button></div>
                             </div>
                             <div id="selected-row-controls" class="surface-controls"></div>
                         </div>
                     </div>
                     <div id="group-overview" class="panel-group" data-surface-group="overview">
                         <div class="panel-group-header">
-                            <h3 class="panel-group-title">Overview 与菜单</h3>
-                            <span class="panel-group-hint">Overview 面板 · 顶部应用与更多菜单</span>
+                            <h3 class="panel-group-title" data-i18n="overviewTitle">Overview 与菜单</h3>
+                            <span class="panel-group-hint" data-i18n="overviewHint">Overview 面板 · 顶部应用与更多菜单</span>
                         </div>
                         <div class="surface-toggles">
-                            <label class="switch"><input id="overview-cover" type="checkbox" disabled> 显示底色</label>
+                            <label class="switch"><input id="overview-cover" type="checkbox" disabled> <span data-i18n="showBackgroundFill">显示底色</span></label>
                         </div>
                         <div class="color-controls">
-                            <div class="color-row"><label for="overviewOuterColor">外圈颜色</label><input id="overviewOuterColor" type="color" value="#131313" disabled><button type="button" data-reset-color="overviewOuterColor" class="text-button" disabled>默认</button></div>
-                            <div class="color-row"><label for="overviewInnerColor">内部颜色</label><input id="overviewInnerColor" type="color" value="#131313" disabled><button type="button" data-reset-color="overviewInnerColor" class="text-button" disabled>默认</button></div>
+                            <div class="color-row"><label for="overviewOuterColor" data-i18n="outerColor">外圈颜色</label><input id="overviewOuterColor" type="color" value="#131313" disabled><button type="button" data-reset-color="overviewOuterColor" class="text-button" data-i18n="colorDefault" disabled>默认</button></div>
+                            <div class="color-row"><label for="overviewInnerColor" data-i18n="innerColor">内部颜色</label><input id="overviewInnerColor" type="color" value="#131313" disabled><button type="button" data-reset-color="overviewInnerColor" class="text-button" data-i18n="colorDefault" disabled>默认</button></div>
                         </div>
                         <div id="overview-controls" class="surface-controls"></div>
                     </div>
@@ -183,56 +184,59 @@
                 <section id="panel-personalize" class="settings-panel" role="tabpanel" aria-labelledby="tab-personalize" data-category="personalize" hidden>
                     <div class="panel-group">
                         <div class="panel-group-header">
-                            <h3 class="panel-group-title">左上角标题栏图标</h3>
-                            <span class="panel-group-hint">自动转单色透明，固定 100% 不透明度</span>
+                            <h3 class="panel-group-title" data-i18n="appLogoTitle">左上角标题栏图标</h3>
+                            <span class="panel-group-hint" data-i18n="appLogoHint">自动转单色透明，固定 100% 不透明度</span>
                         </div>
                         <div class="branding-row">
-                            <div id="app-logo-preview" class="branding-preview" aria-label="左上角图标预览">
+                            <div id="app-logo-preview" class="branding-preview" aria-label="左上角图标预览" data-i18n-aria="appLogoPreviewAria">
                                 <span class="branding-glyph"></span>
                             </div>
                             <div class="branding-actions">
-                                <label class="file-button">选择图标<input id="app-logo-input" type="file" accept="image/png,image/jpeg,image/webp" disabled></label>
-                                <button id="app-logo-remove" type="button" disabled>恢复默认</button>
+                                <label class="file-button"><span data-i18n="chooseIcon">选择图标</span><input id="app-logo-input" type="file" accept="image/png,image/jpeg,image/webp" disabled></label>
+                                <button id="app-logo-remove" type="button" data-i18n="restoreDefault" disabled>恢复默认</button>
                             </div>
                         </div>
                     </div>
                     <div class="panel-group">
                         <div class="panel-group-header">
-                            <h3 class="panel-group-title">欢迎页中央图标</h3>
+                            <h3 class="panel-group-title" data-i18n="homeLogoTitle">欢迎页中央图标</h3>
                         </div>
                         <div class="branding-row">
-                            <div id="home-logo-preview" class="branding-preview branding-preview-lg" aria-label="欢迎页中央图标预览">
+                            <div id="home-logo-preview" class="branding-preview branding-preview-lg" aria-label="欢迎页中央图标预览" data-i18n-aria="homeLogoPreviewAria">
                                 <span class="branding-glyph"></span>
                             </div>
                             <div class="branding-actions">
-                                <label class="file-button">选择图标<input id="home-logo-input" type="file" accept="image/png,image/jpeg,image/webp" disabled></label>
-                                <button id="home-logo-copy-app" type="button" disabled>同步左上角</button>
-                                <button id="home-logo-remove" type="button" disabled>恢复默认</button>
+                                <label class="file-button"><span data-i18n="chooseIcon">选择图标</span><input id="home-logo-input" type="file" accept="image/png,image/jpeg,image/webp" disabled></label>
+                                <button id="home-logo-copy-app" type="button" data-i18n="copyAppLogo" disabled>同步左上角</button>
+                                <button id="home-logo-remove" type="button" data-i18n="restoreDefault" disabled>恢复默认</button>
                             </div>
                         </div>
                         <div class="surface-toggles">
-                            <label class="switch"><input id="home-logo-hidden" type="checkbox" disabled> 隐藏中央图标</label>
-                            <label class="switch"><input id="home-logo-mask" type="checkbox" disabled> 保留底部渐隐水印</label>
+                            <label class="switch"><input id="home-logo-hidden" type="checkbox" disabled> <span data-i18n="hideHomeLogo">隐藏中央图标</span></label>
+                            <label class="switch"><input id="home-logo-mask" type="checkbox" disabled> <span data-i18n="keepHomeLogoMask">保留底部渐隐水印</span></label>
                         </div>
                         <div id="branding-controls" class="surface-controls"></div>
                     </div>
                     <div class="panel-group">
                         <div class="panel-group-header">
-                            <h3 class="panel-group-title">已存图标库</h3>
+                            <h3 class="panel-group-title" data-i18n="iconLibraryTitle">已存图标库</h3>
                             <div class="panel-header-actions">
-                                <button id="icon-library-refresh" type="button" class="text-button" title="重新扫描 data/icons/ 目录">刷新</button>
+                                <button id="icon-library-refresh" type="button" class="text-button" title="重新扫描 data/icons/ 目录" data-i18n="refresh" data-i18n-title="iconLibraryRefreshTitle">刷新</button>
                             </div>
                         </div>
                         <p id="icon-library-path" class="icon-library-path" hidden></p>
-                        <div id="icon-library-grid" class="icon-library-grid" aria-label="已存个性化图标列表"></div>
-                        <p id="icon-library-empty" class="icon-library-empty">上传图标后会自动保存到 icons/ 文件夹，也可直接放入 PNG / JPG / WebP 文件后点击刷新。</p>
+                        <div id="icon-library-grid" class="icon-library-grid" aria-label="已存个性化图标列表" data-i18n-aria="iconLibraryGridAria"></div>
+                        <p id="icon-library-empty" class="icon-library-empty" data-i18n="iconLibraryEmpty">上传图标后会自动保存到 icons/ 文件夹，也可直接放入 PNG / JPG / WebP 文件后点击刷新。</p>
                     </div>
                     <div class="panel-group">
                         <div class="panel-group-header">
-                            <h3 class="panel-group-title">设置页外观</h3>
+                            <h3 class="panel-group-title" data-i18n="panelAppearanceTitle">设置页外观</h3>
                         </div>
-                        <div class="section-label"><label for="theme">设置页主题</label>
-                            <select id="theme" disabled><option value="system">跟随应用</option><option value="dark">深色</option><option value="light">浅色</option></select>
+                        <div class="section-label"><label for="theme" data-i18n="panelThemeLabel">设置页主题</label>
+                            <select id="theme" disabled><option value="system" data-i18n="themeSystem">跟随应用</option><option value="dark" data-i18n="themeDark">深色</option><option value="light" data-i18n="themeLight">浅色</option></select>
+                        </div>
+                        <div class="section-label"><label for="language" data-i18n="panelLanguageLabel">界面语言</label>
+                            <select id="language" disabled><option value="zh-CN">简体中文</option><option value="en">English</option></select>
                         </div>
                     </div>
                 </section>
@@ -242,50 +246,50 @@
     <footer>
         <p id="status" role="status" aria-live="polite"></p>
         <div class="footer-actions">
-            <button id="retry-load" type="button" hidden>重试</button>
-            <button id="repair-launch" type="button" hidden>修复快捷方式</button>
-            <button id="discard" type="button" title="放弃未保存的实时预览并恢复已保存设置" disabled>还原</button>
-            <button id="save" class="primary" type="button" disabled>保存设置</button>
+            <button id="retry-load" type="button" data-i18n="retry" hidden>重试</button>
+            <button id="repair-launch" type="button" data-i18n="repairShortcuts" hidden>修复快捷方式</button>
+            <button id="discard" type="button" title="放弃未保存的实时预览并恢复已保存设置" data-i18n="discard" data-i18n-title="discardTitle" disabled>还原</button>
+            <button id="save" class="primary" type="button" data-i18n="save" disabled>保存设置</button>
         </div>
     </footer>
     <template id="sample-window-template">
         <div class="sample-window" aria-hidden="true">
             <div class="sample-titlebar"><span>Antigravity</span><span>─　□　×</span></div>
             <div class="sample-workspace">
-                <div class="sample-side" data-preview-surface="leftSidebar"><b>Antigravity</b><span>＋ 新对话</span><i></i><i></i><i></i><span class="sample-project">项目</span><div class="sample-side-selected" data-preview-surface="selectedRow"><div class="sample-side-selected-inner"><span>当前会话</span></div></div><i></i></div>
+                <div class="sample-side" data-preview-surface="leftSidebar"><b>Antigravity</b><span data-i18n="sampleNewChat">＋ 新对话</span><i></i><i></i><i></i><span class="sample-project" data-i18n="sampleProjects">项目</span><div class="sample-side-selected" data-preview-surface="selectedRow"><div class="sample-side-selected-inner"><span data-i18n="sampleActiveChat">当前会话</span></div></div><i></i></div>
                 <div class="sample-main">
                     <div class="sample-overview" data-preview-surface="overview"><b>Overview</b><span>Review</span><span>Files</span></div>
-                    <div class="sample-chat"><b>有什么可以帮你？</b><div class="sample-bubble" data-preview-surface="composer"><div class="sample-bubble-inner"><span>调整对话框底色</span></div></div><i></i><i></i><i></i></div>
-                    <div class="sample-composer" data-preview-surface="composer"><div class="sample-composer-bar"><span>Temp ▾</span><span>Local ▾</span></div><div class="sample-composer-inner"><span>输入消息…</span><span>＋　 Gemini <em>↑</em></span></div></div>
+                    <div class="sample-chat"><b data-i18n="sampleGreeting">有什么可以帮你？</b><div class="sample-bubble" data-preview-surface="composer"><div class="sample-bubble-inner"><span data-i18n="sampleBubbleText">调整对话框底色</span></div></div><i></i><i></i><i></i></div>
+                    <div class="sample-composer" data-preview-surface="composer"><div class="sample-composer-bar"><span>Temp ▾</span><span>Local ▾</span></div><div class="sample-composer-inner"><span data-i18n="sampleComposerPlaceholder">输入消息…</span><span>＋　 Gemini <em>↑</em></span></div></div>
                 </div>
                 <div class="sample-panel"><div class="sample-tabs">README.md　＋</div><div class="sample-panel-body" data-preview-surface="sidebar"><b>README.md</b><i></i><i></i><i></i><span>Review</span><span>Open File</span><span>Terminal</span><span>Browser</span></div></div>
             </div>
             <div class="wallpaper"></div>
         </div>
     </template>
-    <div id="drag-preview-modal" class="drag-modal" role="dialog" aria-modal="true" aria-label="背景拖拽调整预览" hidden>
+    <div id="drag-preview-modal" class="drag-modal" role="dialog" aria-modal="true" aria-label="背景拖拽调整预览" data-i18n-aria="dragModalAria" hidden>
         <div class="drag-modal-card">
             <div class="drag-modal-header">
                 <div>
-                    <h2>拖拽调整背景</h2>
+                    <h2 data-i18n="dragModalTitle">拖拽调整背景</h2>
                     <p id="drag-preview-meta" class="subtitle">拖拽移动 · 滚轮缩放</p>
                 </div>
                 <div class="drag-modal-actions">
-                    <label class="switch"><input id="drag-preview-mask" type="checkbox" checked><span>显示界面</span></label>
-                    <button id="drag-preview-reset" type="button" class="text-button">重置位置</button>
-                    <button id="close-drag-preview" type="button" class="primary">完成</button>
+                    <label class="switch"><input id="drag-preview-mask" type="checkbox" checked><span data-i18n="dragModalShowUi">显示界面</span></label>
+                    <button id="drag-preview-reset" type="button" class="text-button" data-i18n="dragModalReset">重置位置</button>
+                    <button id="close-drag-preview" type="button" class="primary" data-i18n="done">完成</button>
                 </div>
             </div>
-            <div id="drag-preview-stage" class="preview drag-stage" role="application" tabindex="0" aria-label="可拖拽壁纸预览画布，可用方向键微调位置、加减键缩放">
-                <span class="drag-stage-badge">拖拽/方向键移动 · 滚轮/+/- 缩放</span>
+            <div id="drag-preview-stage" class="preview drag-stage" role="application" tabindex="0" aria-label="可拖拽壁纸预览画布，可用方向键微调位置、加减键缩放" data-i18n-aria="dragStageAria">
+                <span class="drag-stage-badge" data-i18n="dragStageBadge">拖拽/方向键移动 · 滚轮/+/- 缩放</span>
             </div>
         </div>
     </div>
     <div id="update-modal" class="drag-modal" role="dialog" aria-modal="true" aria-labelledby="update-modal-title" hidden>
         <div class="drag-modal-card update-modal-card">
             <div class="update-modal-header">
-                <h2 id="update-modal-title">插件更新</h2>
-                <button id="close-update-modal" type="button" class="icon-close-btn" aria-label="关闭">
+                <h2 id="update-modal-title" data-i18n="updateModalTitle">插件更新</h2>
+                <button id="close-update-modal" type="button" class="icon-close-btn" aria-label="关闭" data-i18n-aria="close">
                     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
                 </button>
             </div>
@@ -309,18 +313,18 @@
                     </div>
                 </div>
                 <dl class="update-meta-grid">
-                    <div><dt>当前版本</dt><dd id="update-current-version">—</dd></div>
-                    <div><dt>远端最新</dt><dd id="update-latest-version">—</dd></div>
+                    <div><dt data-i18n="updateCurrentLabel">当前版本</dt><dd id="update-current-version">—</dd></div>
+                    <div><dt data-i18n="updateLatestLabel">远端最新</dt><dd id="update-latest-version">—</dd></div>
                 </dl>
                 <div class="update-repo-row">
                     <a id="update-github-link" href="https://github.com/KeS1Ke/Antigravity-Background" target="_blank" rel="noopener noreferrer">
                         <span id="update-github-link-label">在 GitHub 查看仓库</span>
                         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 3.5h6v6M12.5 3.5l-7 7"/></svg>
                     </a>
-                    <button id="copy-github-link" type="button" class="text-button">复制链接</button>
+                    <button id="copy-github-link" type="button" class="text-button" data-i18n="copyLink">复制链接</button>
                 </div>
                 <section id="update-notes-wrap" class="update-notes-wrap" hidden>
-                    <h3 id="update-notes-label">更新内容</h3>
+                    <h3 id="update-notes-label" data-i18n="updateNotesLabel">更新内容</h3>
                     <p id="update-notes"></p>
                 </section>
             </div>

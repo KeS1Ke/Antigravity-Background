@@ -75,9 +75,9 @@ const MEDIA_FIELDS = [
     ['appLogoImage', 'appLogoHash'],
     ['homeLogoImage', 'homeLogoHash'],
 ];
-function sameSettings(a, b, ignoreTheme = false) {
+function sameSettings(a, b, ignorePanelPrefs = false) {
     for (const key of Object.keys(a)) {
-        if (ignoreTheme && key === 'theme') continue;
+        if (ignorePanelPrefs && (key === 'theme' || key === 'language')) continue;
         if (a[key] !== b[key]) return false;
     }
     return true;
@@ -377,6 +377,25 @@ try {
             return jsonResponse(400, { error: '背景设置无效。' });
         }
         await syncStore();
+        if (input.languageOnly === true) {
+            if (settingsError) return jsonResponse(400, { error: settingsError });
+            let nextSaved;
+            try {
+                nextSaved = appearance.normalize({ ...store.settings, language: input.language });
+            } catch (error) {
+                return jsonResponse(400, { error: error.message });
+            }
+            try {
+                await store.save(nextSaved);
+                if (draft) {
+                    const nextDraft = { ...draft, language: nextSaved.language };
+                    draft = sameSettings(nextDraft, store.settings) ? undefined : nextDraft;
+                }
+                return stateResponse(input);
+            } catch (error) {
+                return jsonResponse(400, { error: error.message });
+            }
+        }
         const resolved = resolveMedia(input, store.settings);
         if (resolved === null) return jsonResponse(409, { error: '图片缓存未命中，请重新同步。', code: 'IMAGE_CACHE_MISS' });
         if (settingsError && (!resolved || !Object.keys(store.settings).every(key => Object.hasOwn(resolved, key)))) {

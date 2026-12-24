@@ -6,7 +6,7 @@
 
 **Windows 版 Antigravity 全窗壁纸与磨砂表面定制插件**
 
-[![Version](https://img.shields.io/badge/version-0.3.17-5b8def?style=flat-square)](plugin.json)
+[![Version](https://img.shields.io/badge/version-0.3.18-5b8def?style=flat-square)](plugin.json)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078d4?style=flat-square)](#安装与入口)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A5%2022-3c873a?style=flat-square)](#安装与入口)
 [![Runtime](https://img.shields.io/badge/runtime-Sidecar%20%2B%20CDP-7b61ff?style=flat-square)](docs/adr/0001-live-preview.md)
@@ -76,7 +76,7 @@
 | **会话窗口 / 左侧栏选中会话** | 归入「会话浮层」同屏呈现，控制「原版分层级感」「显示底色」、外圈/内部 hex 颜色、不透明度与模糊；开启「同时应用于左侧栏选中会话」（默认开启）时选中会话折叠为一行紧凑状态条，点击「独立调整」展开并支持一键「同步至会话窗口」 | 分层模式下外圈颜色通过镂空环带仅着色最外层 `3–4px` 薄边与 `1px` 描边（不穿透内部卡片），可独立微调或一键同步 |
 | **Overview 面板** | 独立扁平控制卡：支持「显示底色」、外圈/内部 hex 颜色、底色不透明度与背景模糊 | 独立覆盖 4 类 Overview 面板宿主、左上角应用菜单及右上角三点更多操作下拉菜单（含二/三级及以上子菜单，首帧即呈完整毛玻璃无透明延迟），从不与输入框/对话框同步 |
 | **图标自定义与图标库** | 左上角标题栏与欢迎页中央单色图标上传、一键同步、恢复默认，以及中央图标隐藏、尺寸、水印不透明度、底部渐隐开关与 `data/icons/` 已存图标库（升级不覆盖，支持直接放图刷新选用或删除） | 自动去底转单色透明 Mask；左上角图标采用 `48px` 紧阈值实色编码并固定 100% `var(--foreground)` 前景亮度（不可调透明），中央图标保留原生渐隐水印质感 |
-| **主题与多窗口同步** | 设置页支持「跟随应用 / 深色 / 浅色」并随配置保存；多窗口实时发现、同源多标签页 `BroadcastChannel` 联动、磁盘 `settings.json` 外部变更重载 | 实时预览保留于内存草稿；点击「保存设置」落盘，点击「还原」放弃未保存草稿 |
+| **主题、语言与多窗口同步** | 设置页支持「跟随应用 / 深色 / 浅色」主题，以及「简体中文 / English」中英文切换（顶栏右上角 `中/EN` 快捷按钮与「个性化 → 设置页外观」下拉菜单双入口，切换即时持久化且不提交未保存壁纸草稿）；支持多窗口实时发现、同源多标签页 `BroadcastChannel` 联动、磁盘 `settings.json` 外部变更重载 | 实时预览保留于内存草稿；点击「保存设置」落盘，点击「还原」放弃未保存草稿 |
 | **冷启动与轻量运行** | 零 `undici` 纯 `node:http` 环回 Keep-Alive CDP 客户端、壁纸与图标独立的 LRU 校验与摘要缓存、`compactResponse` 响应与三媒体 hash 省略、宿主稳态轻量续租（`FAST_TOUCH_PREFIX`）、拖动非右侧栏参数跳过插件 OOPIF 冗余评估、前端渲染脏检查缓存与异步 `toBlob` 上传 | 严格仅优化本插件自身，零宿主侵入、不干扰其他插件加载；冷启动预加载 `0×0` 面板零滑块构建与零网络请求，稳态低内存与低 CPU 驻留 |
 | **在线检查与一键更新** | 顶部标题栏显示当前版本号、GitHub 仓库图标与 **「检查更新」** 按钮；仅按 GitHub Release 语义化版本号推送更新（优先 ZIP + SHA-256 校验，无 ZIP 时回退 Release Tag 源码包，API 限流自动走 Release 公开页面降级），不推送同版本 `main` 分支普通 git 提交 | 安装失败时尝试回滚，回滚失败时保留备份和事务日志以便启动时恢复。更新完成后可一键热重载插件，打开面板时不主动发起联网请求 |
 
